@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5d6676;
+      --border: #cfd5df; --accent: #2457c5; --accent-text: #fff;
+      --ok-bg: #e5f4ea; --ok-text: #18603a; --err-bg: #fbe9e9; --err-text: #9b1c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14171c; --card: #1d2128; --text: #e7eaf0; --muted: #9aa3b2;
+        --border: #3a414d; --accent: #6f9bff; --accent-text: #0d1220;
+        --ok-bg: #173826; --ok-text: #9fe0b8; --err-bg: #431c1c; --err-text: #ffb4b4;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 560px; margin: 0 auto; padding: 16px; }
+    header h1 { font-size: 1.35rem; margin: 8px 0 2px; }
+    header p { margin: 0 0 16px; color: var(--muted); font-size: .9rem; }
+    form { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    label { display: block; font-weight: 600; margin: 14px 0 6px; }
+    label:first-child { margin-top: 0; }
+    .opt { font-weight: 400; color: var(--muted); }
+    input, select, textarea {
+      width: 100%; font: inherit; color: var(--text); background: var(--card);
+      border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-height: 48px;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    button {
+      width: 100%; margin-top: 20px; min-height: 52px; border: 0; border-radius: 10px;
+      background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { opacity: .55; cursor: default; }
+    .msg { margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; display: none; }
+    .msg.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
+    .msg.err { display: block; background: var(--err-bg); color: var(--err-text); }
+    .count { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 12px; }
+    #loading { text-align: center; color: var(--muted); padding: 40px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Behavior Tracker</h1>
+    <p id="subtitle">&nbsp;</p>
+  </header>
+
+  <div id="loading">Loading…</div>
+  <div id="message" class="msg" role="status" aria-live="polite"></div>
+
+  <!-- autocomplete="off" keeps the browser from saving student names on this device. -->
+  <form id="form" autocomplete="off" novalidate hidden>
+    <div id="classroomField" hidden>
+      <label for="classroom">Classroom</label>
+      <input id="classroom" name="classroom" maxlength="100" autocomplete="off">
+    </div>
+
+    <label for="date">Date</label>
+    <input id="date" name="date" type="date" required>
+
+    <label for="student">Student name</label>
+    <input id="student" name="student" list="students" maxlength="100" required
+           autocomplete="off" autocapitalize="words" spellcheck="false">
+
+    <label for="effectee">Effectee name <span class="opt">(optional)</span></label>
+    <input id="effectee" name="effectee" list="students" maxlength="100"
+           autocomplete="off" autocapitalize="words" spellcheck="false">
+
+    <datalist id="students"></datalist>
+
+    <label for="behavior">Behavior</label>
+    <select id="behavior" name="behavior" required></select>
+
+    <label for="location">Location</label>
+    <select id="location" name="location" required></select>
+
+    <label for="notes">Notes <span class="opt">(optional)</span></label>
+    <textarea id="notes" name="notes" maxlength="2000" autocomplete="off"></textarea>
+
+    <button id="submit" type="submit">Save event</button>
+    <div class="count" id="count"></div>
+  </form>
+</main>
+
+<script>
+  // No student information is stored in the browser: no localStorage, no cookies.
+  // Entries exist only in the form until saved, then the form is cleared.
+  var config = null;
+  var savedCount = 0;
+  var form = document.getElementById('form');
+  var msg = document.getElementById('message');
+  var submitBtn = document.getElementById('submit');
+
+  function show(kind, text) {
+    msg.className = 'msg ' + kind;
+    msg.textContent = text;
+  }
+  function clearMsg() { msg.className = 'msg'; msg.textContent = ''; }
+
+  function fillSelect(el, items) {
+    el.innerHTML = '';
+    el.appendChild(new Option('Choose…', ''));
+    items.forEach(function (item) { el.appendChild(new Option(item, item)); });
+  }
+
+  function errorText(err) {
+    var t = (err && err.message) ? err.message : String(err || 'Something went wrong.');
+    return t.replace(/^Exception:\s*/, '');
+  }
+
+  function init(cfg) {
+    config = cfg;
+    document.getElementById('loading').hidden = true;
+    var parts = [];
+    if (cfg.school) parts.push(cfg.school);
+    if (cfg.classroom) parts.push(cfg.classroom);
+    parts.push(cfg.email);
+    document.getElementById('subtitle').textContent = parts.join(' · ');
+
+    document.getElementById('classroomField').hidden = !!cfg.classroom;
+    document.getElementById('classroom').required = !cfg.classroom;
+
+    fillSelect(document.getElementById('behavior'), cfg.behaviors);
+    fillSelect(document.getElementById('location'), cfg.locations);
+    var list = document.getElementById('students');
+    cfg.students.forEach(function (name) {
+      var o = document.createElement('option');
+      o.value = name;
+      list.appendChild(o);
+    });
+
+    resetForm();
+    form.hidden = false;
+  }
+
+  function resetForm() {
+    var keepRoom = document.getElementById('classroom').value;
+    form.reset();
+    document.getElementById('classroom').value = keepRoom;
+    var dateEl = document.getElementById('date');
+    dateEl.value = config.today;
+    dateEl.max = config.today;
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    clearMsg();
+    var data = {
+      classroom: document.getElementById('classroom').value,
+      date: document.getElementById('date').value,
+      student: document.getElementById('student').value,
+      effectee: document.getElementById('effectee').value,
+      behavior: document.getElementById('behavior').value,
+      location: document.getElementById('location').value,
+      notes: document.getElementById('notes').value
+    };
+    if (!form.checkValidity()) {
+      show('err', 'Please fill in the date, student name, behavior and location.');
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Saving…';
+    google.script.run
+      .withSuccessHandler(function () {
+        savedCount++;
+        resetForm();
+        show('ok', 'Saved.');
+        document.getElementById('count').textContent =
+          savedCount + ' event' + (savedCount === 1 ? '' : 's') + ' saved since this page was opened';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Save event';
+        window.scrollTo(0, 0);
+      })
+      .withFailureHandler(function (err) {
+        // Keep what was typed so the user can try again.
+        show('err', 'Not saved: ' + errorText(err));
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Save event';
+        window.scrollTo(0, 0);
+      })
+      .submitEvent(data);
+  });
+
+  google.script.run
+    .withSuccessHandler(init)
+    .withFailureHandler(function (err) {
+      document.getElementById('loading').hidden = true;
+      show('err', errorText(err));
+    })
+    .getConfig();
+</script>
+</body>
+</html>
