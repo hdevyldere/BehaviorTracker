@@ -1,36 +1,47 @@
 /**
- * BehaviorTracker: a Google Apps Script web app bound to one school's Google Sheet.
+ * BehaviorTracker: a Google Apps Script web app bound to a school's central Google Sheet.
+ *
+ * Layout:
+ *  - Central Sheet (this one): Events, Classrooms, Lists, Settings, Deletion Log.
+ *    All events from every classroom are saved here and nowhere else.
+ *  - One classroom Sheet per classroom (made with "Add a classroom"): Students (with
+ *    cohorts), Staff, and a schedule tab for each weekday. The app reads these to know
+ *    who may submit for a classroom and which students and location to suggest.
  *
  * Privacy design (see docs/FERPA.md):
- *  - Every record is written only to the Sheet this script is bound to. Nothing is
- *    sent to any other service, and nothing is kept on the classroom device.
- *  - The web app runs as the Sheet owner and is limited to the school's Google
- *    Workspace domain. On top of that, only emails listed on the "Users" tab can
- *    submit. Staff therefore never need access to the Sheet itself.
+ *  - Event records are written only to this central Sheet. Nothing is sent to any other
+ *    service, and nothing is kept on the classroom device.
+ *  - The web app runs as the central Sheet's owner and is limited to the school's Google
+ *    Workspace domain. On top of that, only emails on a classroom Sheet's Staff tab can
+ *    submit, and only for that classroom. Staff never need access to the central Sheet.
  *  - Staff can only add records. The web app never shows existing records.
  *  - Records can be deleted automatically after a set number of days (Settings tab).
- *  - Student data is never written to execution logs.
+ *  - Student data is never written to execution logs. The only cached data is the list
+ *    of staff emails per classroom (no student information).
  */
 
 var SHEETS = {
   EVENTS: 'Events',
-  USERS: 'Users',
+  CLASSROOMS: 'Classrooms',
   LISTS: 'Lists',
-  ROSTER: 'Roster',
-  SCHEDULE: 'Schedule',
   SETTINGS: 'Settings',
   LOG: 'Deletion Log'
 };
 
+var CLASS_TABS = { STUDENTS: 'Students', STAFF: 'Staff' };
+var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']; // day numbers 1-5
+
 var EVENT_HEADERS = [
   'Record ID', 'Entered At', 'Entered By', 'Classroom', 'Event Time',
-  'Student Name', 'Behaviors', 'Effectees', 'Location', 'Notes'
+  'Student Name', 'Cohort', 'Behaviors', 'Effectees', 'Location', 'Notes'
 ];
 var COL_ENTERED_AT = 2; // 1-based column number of "Entered At"
-var SCHEDULE_HEADERS = ['Classroom', 'Days', 'Start', 'End', 'Location', 'Students'];
+var DAY_HEADERS = ['Start', 'End', 'Cohort', 'Location'];
 
 var LIMITS = { name: 100, notes: 2000, items: 20 };
 var LIST_SEPARATOR = '; ';
+var STAFF_CACHE_KEY = 'staffIndex:v2';
+var STAFF_CACHE_SECONDS = 300; // staff changes on classroom Sheets apply within 5 minutes
 
 var DEFAULT_BEHAVIORS = [
   'Physical aggression', 'Verbal aggression', 'Disruption', 'Property damage',
@@ -44,13 +55,15 @@ var SETTING_SCHOOL = 'School name';
 var SETTING_RETENTION = 'Delete records after (days)';
 
 /* ------------------------------------------------------------------ */
-/* Sheet menu and one-time setup                                       */
+/* Sheet menu and setup                                                */
 /* ------------------------------------------------------------------ */
 
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Behavior Tracker')
     .addItem('Set up tabs', 'setup')
+    .addItem('Add a classroom…', 'addClassroom')
+    .addItem('Check classroom Sheets', 'checkClassrooms')
     .addSeparator()
     .addItem('Turn on automatic deletion', 'enableAutoDelete')
     .addItem('Turn off automatic deletion', 'disableAutoDelete')
@@ -58,7 +71,7 @@ function onOpen() {
     .addToUi();
 }
 
-/** Creates any missing tabs with their headers and starter values. Safe to run again. */
+/** Creates any missing tabs in the central Sheet. Safe to run again. */
 function setup() {
   var ss = SpreadsheetApp.getActive();
   var notes = [];
@@ -77,11 +90,15 @@ function setup() {
       }
     }
   }
+  ['Users', 'Roster', 'Schedule'].forEach(function (name) {
+    if (ss.getSheetByName(name)) {
+      notes.push('The "' + name + '" tab is no longer used (this now lives in classroom Sheets). ' +
+        'You can delete it.');
+    }
+  });
 
   ensureSheet_(ss, SHEETS.EVENTS, [EVENT_HEADERS]);
-  ensureSheet_(ss, SHEETS.USERS, [['Email', 'Classroom']]);
-  ensureSheet_(ss, SHEETS.ROSTER, [['Classroom', 'Student Name']]);
-  ensureSheet_(ss, SHEETS.SCHEDULE, [SCHEDULE_HEADERS]);
+  ensureSheet_(ss, SHEETS.CLASSROOMS, [['Classroom', 'Classroom Sheet link']]);
   ensureSheet_(ss, SHEETS.LOG, [['Ran At', 'Run By', 'Records Deleted', 'Cutoff']]);
 
   var listRows = [['Behaviors', 'Locations']];
@@ -100,31 +117,117 @@ function setup() {
   var events = ss.getSheetByName(SHEETS.EVENTS);
   events.getRange('B:B').setNumberFormat('yyyy-mm-dd h:mm am/pm');
   events.getRange('E:E').setNumberFormat('yyyy-mm-dd h:mm am/pm');
-  events.getRange('J:J').setWrap(true);
+  events.getRange('K:K').setWrap(true);
 
   notify_(
     'Setup complete.\n\n' + (notes.length ? notes.join('\n') + '\n\n' : '') +
-    '1. Add staff emails (and their classroom) on the Users tab.\n' +
-    '2. Add students on the Roster tab (classroom + name).\n' +
-    '3. Optional: on the Schedule tab, list which students are in each classroom when, ' +
-    'e.g.  Room 5 | Mon-Fri | 8:00 AM | 10:30 AM | Classroom | Name One, Name Two\n' +
-    '4. Edit the Behaviors and Locations on the Lists tab.\n' +
-    '5. Set the school name and how long to keep records on the Settings tab.\n' +
-    '6. Use Behavior Tracker > Turn on automatic deletion.'
+    '1. Edit the Behaviors and Locations on the Lists tab.\n' +
+    '2. Set the school name and how long to keep records on the Settings tab.\n' +
+    '3. Use Behavior Tracker > Add a classroom… for each classroom.\n' +
+    '4. Use Behavior Tracker > Turn on automatic deletion.'
   );
 }
 
-/**
- * Shows a message in the Sheet. When a function is run from the Apps Script editor
- * instead of the Sheet's menu, there is no Sheet window, so the message goes to the
- * editor's Execution log instead.
- */
-function notify_(message) {
-  try {
-    SpreadsheetApp.getUi().alert(message);
-  } catch (e) {
-    console.log(message);
+/** Creates a new classroom Sheet with the right tabs and lists it on the Classrooms tab. */
+function addClassroom() {
+  var ui = SpreadsheetApp.getUi();
+  var res = ui.prompt('Add a classroom', 'Classroom name (e.g. Room 5):', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  var name = res.getResponseText().replace(/\s+/g, ' ').trim();
+  if (!name) return;
+
+  var ss = SpreadsheetApp.getActive();
+  var list = ss.getSheetByName(SHEETS.CLASSROOMS);
+  if (!list) { ui.alert('Run Behavior Tracker > Set up tabs first.'); return; }
+  if (readClassroomList_().some(function (c) { return sameText_(c.name, name); })) {
+    ui.alert('There is already a classroom called "' + name + '".');
+    return;
   }
+
+  var school = String(getSetting_(SETTING_SCHOOL) || '').trim();
+  var title = 'Behavior Tracker – ' + name + (school ? ' – ' + school : '') + ' (classroom setup)';
+  var classSheet = createClassroomSheet_(title);
+  list.appendRow([safeCell_(name), classSheet.getUrl()]);
+  CacheService.getScriptCache().remove(STAFF_CACHE_KEY);
+
+  ui.alert(
+    'Classroom Sheet created',
+    '"' + title + '" is in your Google Drive and is listed on the Classrooms tab.\n\n' +
+    'Next:\n' +
+    '1. Open it from the Classrooms tab and share it with the classroom teacher as an Editor.\n' +
+    '2. The teacher fills in Students (with cohorts), Staff (names and school emails) ' +
+    'and the Monday–Friday schedule tabs.\n' +
+    '3. Staff listed on the Staff tab can then use the app for this classroom.',
+    ui.ButtonSet.OK
+  );
+}
+
+/** Builds the classroom template tabs in a new spreadsheet. */
+function createClassroomSheet_(title) {
+  var ss = SpreadsheetApp.create(title);
+  var first = ss.getSheets()[0];
+
+  var students = first.setName(CLASS_TABS.STUDENTS);
+  writeHeader_(students, ['Student Name', 'Cohort']);
+  students.getRange('B1').setNote('Cohort name, e.g. "A", "B" or "Morning group". ' +
+    'Use the same names in the Cohort column of the schedule tabs.');
+  students.setColumnWidth(1, 220);
+
+  var staff = ss.insertSheet(CLASS_TABS.STAFF);
+  writeHeader_(staff, ['Name', 'Email']);
+  staff.getRange('B1').setNote('School Google account email. Everyone listed here can log ' +
+    'events for this classroom, and their names appear as effectee choices.');
+  staff.setColumnWidth(1, 200);
+  staff.setColumnWidth(2, 260);
+
+  var locations = readColumns_(SpreadsheetApp.getActive().getSheetByName(SHEETS.LISTS))[1] || [];
+  WEEKDAYS.forEach(function (day) {
+    var sh = ss.insertSheet(day);
+    writeHeader_(sh, DAY_HEADERS);
+    sh.getRange('A1').setNote('Start time, e.g. 8:00 AM');
+    sh.getRange('B1').setNote('End time, e.g. 10:30 AM. The block runs up to, but not including, this time.');
+    sh.getRange('C1').setNote('Cohort present (from the Students tab). Several: separate with commas. ' +
+      'Everyone: type All. Leave blank to show all students.');
+    sh.getRange('D1').setNote('Where the class is during this block. Becomes the default location in the app.');
+    sh.setColumnWidth(3, 160);
+    sh.setColumnWidth(4, 160);
+    if (locations.length) {
+      sh.getRange('D2:D200').setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(locations, true).setAllowInvalid(true).build()
+      );
+    }
+  });
+  return ss;
+}
+
+function writeHeader_(sheet, headers) {
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+}
+
+/** Reports on every classroom Sheet: can it be opened, and is anything in it unreadable? */
+function checkClassrooms() {
+  CacheService.getScriptCache().remove(STAFF_CACHE_KEY);
+  var lines = [];
+  var classrooms = readClassroomList_();
+  if (!classrooms.length) {
+    notify_('No classrooms yet. Use Behavior Tracker > Add a classroom….');
+    return;
+  }
+  classrooms.forEach(function (c) {
+    try {
+      var data = loadClassroom_(c.name);
+      var blocks = 0;
+      for (var d in data.schedule) blocks += data.schedule[d].length;
+      var line = '✓ ' + c.name + ': ' + data.students.length + ' students, ' +
+        data.staffEmails.length + ' staff, ' + blocks + ' schedule blocks';
+      if (data.problems.length) line += '\n    ⚠ ' + data.problems.join('\n    ⚠ ');
+      lines.push(line);
+    } catch (e) {
+      lines.push('✗ ' + c.name + ': ' + e.message);
+    }
+  });
+  notify_(lines.join('\n\n'));
 }
 
 function ensureSheet_(ss, name, initialRows) {
@@ -143,6 +246,19 @@ function uniqueSheetName_(ss, base) {
   return name;
 }
 
+/**
+ * Shows a message in the Sheet. When a function is run from the Apps Script editor
+ * instead of the Sheet's menu, there is no Sheet window, so the message goes to the
+ * editor's Execution log instead.
+ */
+function notify_(message) {
+  try {
+    SpreadsheetApp.getUi().alert(message);
+  } catch (e) {
+    console.log(message);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Web app                                                             */
 /* ------------------------------------------------------------------ */
@@ -154,8 +270,9 @@ function doGet() {
     output = HtmlService.createHtmlOutput(
       '<div style="font-family:system-ui,sans-serif;max-width:480px;margin:48px auto;padding:0 16px">' +
       '<h2>Not authorized</h2>' +
-      '<p>Your account is not on the list of staff allowed to use this tracker. ' +
-      'Please contact your school\'s tracker administrator.</p></div>'
+      '<p>Your account is not on the Staff list of any classroom. ' +
+      'Ask your classroom teacher or the tracker administrator to add your school email. ' +
+      'Changes can take up to 5 minutes to apply.</p></div>'
     );
   } else {
     output = HtmlService.createTemplateFromFile('Index').evaluate();
@@ -166,63 +283,19 @@ function doGet() {
   // X-Frame-Options stays at its default (DENY), so the page cannot be embedded elsewhere.
 }
 
-/**
- * Called by the page on load. Returns the lists, the roster and the schedule for the
- * user's classroom (or for every classroom if the user has none assigned).
- */
+/** Called by the page on load: the shared lists plus the data for each of the user's classrooms. */
 function getConfig() {
   var user = requireUser_();
-  var ss = SpreadsheetApp.getActive();
-  var lists = readColumns_(ss.getSheetByName(SHEETS.LISTS));
-  var inScope = function (room) {
-    return !user.classroom || !room || sameText_(room, user.classroom);
-  };
-
-  var roster = [];
-  var rosterSheet = ss.getSheetByName(SHEETS.ROSTER);
-  if (rosterSheet && rosterSheet.getLastRow() > 1) {
-    rosterSheet.getRange(2, 1, rosterSheet.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
-      var room = r[0].trim(), name = r[1].trim();
-      if (name && inScope(room)) roster.push({ classroom: room, name: name });
-    });
-  }
-
-  var schedule = [];
-  var schedSheet = ss.getSheetByName(SHEETS.SCHEDULE);
-  if (schedSheet && schedSheet.getLastRow() > 1) {
-    schedSheet.getRange(2, 1, schedSheet.getLastRow() - 1, SCHEDULE_HEADERS.length)
-      .getDisplayValues().forEach(function (r) {
-        var block = parseScheduleRow_(r);
-        if (block && inScope(block.classroom)) schedule.push(block);
-      });
-  }
-
-  var classrooms = [];
-  if (!user.classroom) {
-    var seen = {};
-    var add = function (room) {
-      room = String(room || '').trim();
-      if (room && !seen[room.toLowerCase()]) { seen[room.toLowerCase()] = true; classrooms.push(room); }
-    };
-    roster.forEach(function (s) { add(s.classroom); });
-    schedule.forEach(function (b) { add(b.classroom); });
-    var usersSheet = ss.getSheetByName(SHEETS.USERS);
-    if (usersSheet && usersSheet.getLastRow() > 1) {
-      usersSheet.getRange(2, 2, usersSheet.getLastRow() - 1, 1).getDisplayValues()
-        .forEach(function (r) { add(r[0]); });
-    }
-    classrooms.sort();
-  }
-
+  var lists = readColumns_(SpreadsheetApp.getActive().getSheetByName(SHEETS.LISTS));
   return {
     school: String(getSetting_(SETTING_SCHOOL) || ''),
     email: user.email,
-    classroom: user.classroom,
-    classrooms: classrooms,
     behaviors: lists[0] || [],
     locations: lists[1] || [],
-    roster: roster,
-    schedule: schedule
+    classrooms: user.classrooms.map(function (name) {
+      var c = loadClassroom_(name);
+      return { name: c.name, students: c.students, staff: c.staffNames, schedule: c.schedule };
+    })
   };
 }
 
@@ -250,6 +323,7 @@ function submitEvent(input) {
       safeCell_(record.classroom),
       record.eventTime,
       safeCell_(record.student),
+      safeCell_(record.cohort),
       safeCell_(behaviors.join(LIST_SEPARATOR)),
       safeCell_(record.effectees.join(LIST_SEPARATOR)),
       safeCell_(record.location),
@@ -284,85 +358,98 @@ function addMissingBehaviors_(ss, behaviors) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Validation and access control                                       */
+/* Classroom Sheets                                                    */
 /* ------------------------------------------------------------------ */
 
-function validateEvent_(input, user) {
-  input = input || {};
-  var r = {
-    classroom: clean_(user.classroom || input.classroom, LIMITS.name),
-    student: clean_(input.student, LIMITS.name),
-    behaviors: cleanList_(input.behaviors),
-    effectees: cleanList_(input.effectees),
-    location: clean_(input.location, LIMITS.name),
-    notes: clean_(input.notes, LIMITS.notes, true),
-    eventTime: parseEventTime_(input.when)
-  };
-  if (!r.classroom) throw new Error('Please choose a classroom.');
-  if (!r.student) throw new Error('Please choose a student.');
-  if (!r.behaviors.length) throw new Error('Please choose at least one behavior.');
-  if (!r.location) throw new Error('Please choose a location.');
-  return r;
+/** Rows of the Classrooms tab as [{ name, url }]. */
+function readClassroomList_() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.CLASSROOMS);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getDisplayValues()
+    .map(function (r) { return { name: r[0].trim(), url: r[1].trim() }; })
+    .filter(function (c) { return c.name && c.url; });
 }
 
-/** Empty means "now". Otherwise expects "YYYY-MM-DDTHH:MM" in the school's time zone. */
-function parseEventTime_(value) {
-  var now = new Date();
-  if (!value) return now;
-  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value));
-  if (!m) throw new Error('Please enter a valid date and time.');
-  var d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
-  if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) throw new Error('Please enter a valid date.');
-  if (d.getTime() > now.getTime() + 15 * 60 * 1000) throw new Error('The event time cannot be in the future.');
-  var yearAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-  if (d < yearAgo) throw new Error('The event date is more than a year ago.');
-  return d;
-}
-
-/** Returns { email, classroom } if the signed-in user is listed on the Users tab, else null. */
-function getAuthorizedUser_() {
-  var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-  if (!email) return null; // Outside the domain, or Google could not identify the user.
-  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.USERS);
-  if (!sheet || sheet.getLastRow() < 2) return null;
-  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
-  for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]).trim().toLowerCase() === email) {
-      return { email: email, classroom: String(rows[i][1] || '').trim() };
-    }
+function openClassroomSheet_(name) {
+  var entry = readClassroomList_().filter(function (c) { return sameText_(c.name, name); })[0];
+  if (!entry) throw new Error('"' + name + '" is not on the Classrooms tab.');
+  try {
+    return { name: entry.name, ss: SpreadsheetApp.openByUrl(entry.url) };
+  } catch (e) {
+    throw new Error('Could not open the Sheet for ' + entry.name + '. Check the link on the ' +
+      'Classrooms tab and that the classroom Sheet is shared with the central Sheet\'s owner.');
   }
-  return null;
 }
-
-function requireUser_() {
-  var user = getAuthorizedUser_();
-  if (!user) throw new Error('Your account is not authorized to use this tracker.');
-  return user;
-}
-
-/* ------------------------------------------------------------------ */
-/* Schedule parsing                                                    */
-/* ------------------------------------------------------------------ */
 
 /**
- * Turns a Schedule row (display text) into
- * { classroom, days: [0-6], start: minutes, end: minutes, location, students: [] },
- * or null if the row is blank or cannot be read.
+ * Reads a classroom Sheet:
+ * { name, students: [{ name, cohort }], staffNames, staffEmails,
+ *   schedule: { 1: [{ start, end, cohorts, location }], ... 5: [...] }, problems: [] }
  */
-function parseScheduleRow_(r) {
-  var students = String(r[5] || '').split(/[,;\n]/)
-    .map(function (s) { return s.trim(); }).filter(String);
-  var start = parseClock_(r[2]);
-  var end = parseClock_(r[3]);
-  var days = parseDays_(r[1]);
-  if (!students.length || start === null || end === null || end <= start || !days) return null;
+function loadClassroom_(name) {
+  var opened = openClassroomSheet_(name);
+  var ss = opened.ss;
+  var out = { name: opened.name, students: [], staffNames: [], staffEmails: [], schedule: {}, problems: [] };
+
+  var st = ss.getSheetByName(CLASS_TABS.STUDENTS);
+  if (!st) out.problems.push('No "' + CLASS_TABS.STUDENTS + '" tab.');
+  else if (st.getLastRow() > 1) {
+    st.getRange(2, 1, st.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
+      var n = r[0].trim();
+      if (n) out.students.push({ name: n, cohort: r[1].trim() });
+    });
+  }
+
+  var sf = ss.getSheetByName(CLASS_TABS.STAFF);
+  if (!sf) out.problems.push('No "' + CLASS_TABS.STAFF + '" tab.');
+  else if (sf.getLastRow() > 1) {
+    sf.getRange(2, 1, sf.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
+      var n = r[0].trim(), email = r[1].trim().toLowerCase();
+      if (n) out.staffNames.push(n);
+      if (email) out.staffEmails.push(email);
+    });
+  }
+
+  WEEKDAYS.forEach(function (day, i) {
+    var blocks = [];
+    var sh = ss.getSheetByName(day);
+    if (!sh) { out.problems.push('No "' + day + '" tab.'); }
+    else if (sh.getLastRow() > 1) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, DAY_HEADERS.length).getDisplayValues().forEach(function (r, j) {
+        if (!r.join('').trim()) return;
+        var block = parseBlock_(r);
+        if (block) blocks.push(block);
+        else out.problems.push(day + ' row ' + (j + 2) + ': start/end time not understood or end is not after start.');
+      });
+    }
+    blocks.sort(function (a, b) { return a.start - b.start; });
+    out.schedule[i + 1] = blocks;
+  });
+
+  var cohorts = {};
+  out.students.forEach(function (s) { if (s.cohort) cohorts[s.cohort.toLowerCase()] = true; });
+  Object.keys(out.schedule).forEach(function (d) {
+    out.schedule[d].forEach(function (b) {
+      b.cohorts.forEach(function (c) {
+        if (c.toLowerCase() !== 'all' && !cohorts[c.toLowerCase()]) {
+          out.problems.push(WEEKDAYS[d - 1] + ': cohort "' + c + '" has no students on the Students tab.');
+        }
+      });
+    });
+  });
+  return out;
+}
+
+/** A weekday-tab row [Start, End, Cohort, Location] -> block, or null if the times are unreadable. */
+function parseBlock_(r) {
+  var start = parseClock_(r[0]);
+  var end = parseClock_(r[1]);
+  if (start === null || end === null || end <= start) return null;
   return {
-    classroom: String(r[0] || '').trim(),
-    days: days,
     start: start,
     end: end,
-    location: String(r[4] || '').trim(),
-    students: students
+    cohorts: String(r[2] || '').split(/[,;]/).map(function (s) { return s.trim(); }).filter(String),
+    location: String(r[3] || '').trim()
   };
 }
 
@@ -382,42 +469,97 @@ function parseClock_(text) {
   return h * 60 + min;
 }
 
-var DAY_NAMES_ = {
-  su: 0, sun: 0, sunday: 0,
-  m: 1, mo: 1, mon: 1, monday: 1,
-  t: 2, tu: 2, tue: 2, tues: 2, tuesday: 2,
-  w: 3, we: 3, wed: 3, wednesday: 3,
-  th: 4, r: 4, thu: 4, thur: 4, thurs: 4, thursday: 4,
-  f: 5, fr: 5, fri: 5, friday: 5,
-  sa: 6, sat: 6, saturday: 6
-};
+/* ------------------------------------------------------------------ */
+/* Access control                                                      */
+/* ------------------------------------------------------------------ */
 
 /**
- * "Mon-Fri", "M-F", "Mon, Wed, Fri", "MWF", "Tu/Th", "Daily" or blank -> array of day
- * numbers (0 = Sunday). Returns null if the text cannot be read.
+ * { email: [classroom names] } built from every classroom Sheet's Staff tab.
+ * Cached for a few minutes so the app stays fast; holds no student information.
  */
-function parseDays_(text) {
-  var s = String(text || '').trim().toLowerCase().replace(/\s*[-–]\s*/g, '-');
-  if (!s || /^(daily|every ?day|all|any)$/.test(s)) return [0, 1, 2, 3, 4, 5, 6];
-  if (/^(weekdays?|school ?days)$/.test(s)) return [1, 2, 3, 4, 5];
-  var days = {};
-  var parts = s.split(/[\s,;\/&]+|\band\b/).filter(String);
-  for (var i = 0; i < parts.length; i++) {
-    var part = parts[i].replace(/\./g, '');
-    var range = part.split(/[-–]/);
-    if (range.length === 2 && range[0] in DAY_NAMES_ && range[1] in DAY_NAMES_) {
-      var a = DAY_NAMES_[range[0]], b = DAY_NAMES_[range[1]];
-      for (var d = a; ; d = (d + 1) % 7) { days[d] = true; if (d === b) break; }
-    } else if (part in DAY_NAMES_) {
-      days[DAY_NAMES_[part]] = true;
-    } else if (/^(th|tu|su|sa|m|t|w|r|f)+$/.test(part)) {
-      part.match(/th|tu|su|sa|m|t|w|r|f/g).forEach(function (tok) { days[DAY_NAMES_[tok]] = true; });
-    } else {
-      return null;
+function getStaffIndex_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get(STAFF_CACHE_KEY);
+  if (hit) return JSON.parse(hit);
+
+  var index = {};
+  readClassroomList_().forEach(function (c) {
+    try {
+      var sheet = SpreadsheetApp.openByUrl(c.url).getSheetByName(CLASS_TABS.STAFF);
+      if (!sheet || sheet.getLastRow() < 2) return;
+      sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getDisplayValues().forEach(function (r) {
+        var email = r[0].trim().toLowerCase();
+        if (!email) return;
+        index[email] = index[email] || [];
+        if (!containsText_(index[email], c.name)) index[email].push(c.name);
+      });
+    } catch (e) {
+      // An unreadable classroom Sheet grants no access. "Check classroom Sheets" reports it.
     }
+  });
+  cache.put(STAFF_CACHE_KEY, JSON.stringify(index), STAFF_CACHE_SECONDS);
+  return index;
+}
+
+/** Returns { email, classrooms: [names] } if the user is on any classroom's Staff tab, else null. */
+function getAuthorizedUser_() {
+  var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!email) return null; // Outside the domain, or Google could not identify the user.
+  var classrooms = getStaffIndex_()[email];
+  if (!classrooms || !classrooms.length) return null;
+  return { email: email, classrooms: classrooms };
+}
+
+function requireUser_() {
+  var user = getAuthorizedUser_();
+  if (!user) throw new Error('Your account is not on the Staff list of any classroom.');
+  return user;
+}
+
+/* ------------------------------------------------------------------ */
+/* Validation                                                          */
+/* ------------------------------------------------------------------ */
+
+function validateEvent_(input, user) {
+  input = input || {};
+  var classroom = user.classrooms.length === 1
+    ? user.classrooms[0]
+    : user.classrooms.filter(function (c) { return sameText_(c, input.classroom); })[0];
+  if (!classroom) throw new Error('Please choose one of your classrooms.');
+
+  var r = {
+    classroom: classroom,
+    student: clean_(input.student, LIMITS.name),
+    behaviors: cleanList_(input.behaviors),
+    effectees: cleanList_(input.effectees),
+    location: clean_(input.location, LIMITS.name),
+    notes: clean_(input.notes, LIMITS.notes, true),
+    eventTime: parseEventTime_(input.when),
+    cohort: ''
+  };
+  if (!r.student) throw new Error('Please choose a student.');
+  if (!r.behaviors.length) throw new Error('Please choose at least one behavior.');
+
+  // Record the student's cohort from the classroom Sheet (blank for students not listed there).
+  var students = loadClassroom_(classroom).students;
+  for (var i = 0; i < students.length; i++) {
+    if (sameText_(students[i].name, r.student)) { r.cohort = students[i].cohort; break; }
   }
-  var out = Object.keys(days).map(Number).sort();
-  return out.length ? out : null;
+  return r;
+}
+
+/** Empty means "now". Otherwise expects "YYYY-MM-DDTHH:MM" in the school's time zone. */
+function parseEventTime_(value) {
+  var now = new Date();
+  if (!value) return now;
+  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value));
+  if (!m) throw new Error('Please enter a valid date and time.');
+  var d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) throw new Error('Please enter a valid date.');
+  if (d.getTime() > now.getTime() + 15 * 60 * 1000) throw new Error('The event time cannot be in the future.');
+  var yearAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+  if (d < yearAgo) throw new Error('The event date is more than a year ago.');
+  return d;
 }
 
 /* ------------------------------------------------------------------ */

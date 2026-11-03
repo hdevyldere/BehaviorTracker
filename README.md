@@ -1,127 +1,153 @@
 # BehaviorTracker
 
-A tap-to-record tool for classroom behavior events. Each entry goes straight into your school's own Google Sheet.
+A tap-to-record tool for classroom behavior events. Each classroom keeps its own small setup Sheet with students, cohorts, staff and a weekly schedule. Every event from every classroom is saved to **one central Google Sheet per school**.
 
-- Works on phones, iPads and laptops. There's nothing to install: it's just a web page.
-- No typing needed for most events. Tap the student, tap one or more behaviors, tap who was affected, then **Save event**.
-- The student list fills in automatically from the class schedule for the current day and time.
-- Only staff signed in with a school Google account **and** listed on the Sheet's `Users` tab can use it.
-- Staff can only *add* events. The form never shows past records, and staff don't need access to the Sheet.
-- Records stay in your school's Google Workspace. Nothing is stored on the classroom device or sent anywhere else.
-- Old records can be deleted automatically after a number of days you choose.
+- Works on phones, iPads and laptops. There's nothing to install: it's just a web page, with one address per school.
+- No typing needed for most events. Tap the student, the behavior(s), who was affected, and check the location. Then tap **Save event**.
+- The app shows the cohort scheduled right now, and fills in the location from the classroom's schedule.
+- Only staff listed on a classroom's Staff tab, signed in with a school Google account, can log events for that classroom.
+- Event records live only in the central Sheet, which only administrators can see. Old records can be deleted automatically.
 
 Read **[docs/FERPA.md](docs/FERPA.md)** before you put real student data in it.
 
-## Using it
+## How the pieces fit
 
-On an iPad or laptop the three steps run left to right. On a phone they stack top to bottom.
+```
+Classroom Sheet (Room 5) ─┐  Students + cohorts, Staff, Monday–Friday schedule
+Classroom Sheet (Room 6) ─┼─► app reads these ─►  Web app  ─► saves to ─►  Central Sheet: Events
+Classroom Sheet (Room 7) ─┘                       (one link)                (admins only)
+```
 
-1. **Student.** Shows the students scheduled for this classroom right now. Tap **Show all students** for the full roster, or **+ Other student** to type a name.
-2. **Behavior(s).** Tap every behavior that applies. **+ New behavior** adds one on the spot. It's also added to the `Lists` tab, so it appears as a button from then on.
-3. **Effectee(s)** *(optional).** Tap anyone who was affected, or **+ Add person** for someone not listed, such as a staff member.
+| Sheet | Who edits it | Tabs |
+|---|---|---|
+| **Central Sheet**, one per school. Holds the code. | School administrator | `Events`, `Classrooms`, `Lists`, `Settings`, `Deletion Log` |
+| **Classroom Sheet**, one per classroom. Created from the central Sheet's menu. | Classroom teacher | `Students`, `Staff`, `Monday` … `Friday` |
+
+### Classroom Sheet tabs
+
+**Students:** one row per student.
+
+| Student Name | Cohort |
+|---|---|
+| Avery T. | A |
+| Finley J. | B |
+
+**Staff:** everyone who works in the classroom.
+
+| Name | Email |
+|---|---|
+| Ms. Smith | smith@yourschool.org |
+| Mr. Jones | jones@yourschool.org |
+
+- Everyone listed can log events for this classroom.
+- Their names appear as effectee choices.
+- Adding or removing someone takes effect within 5 minutes.
+
+**Monday – Friday:** one tab per day, one row per block of time.
+
+| Start | End | Cohort | Location |
+|---|---|---|---|
+| 8:00 AM | 10:30 AM | A | Classroom |
+| 10:30 AM | 11:15 AM | B | Gym |
+| 11:15 AM | 11:45 AM | All | Cafeteria |
+
+- **Start / End:** e.g. `8:00 AM`, `1:15 PM` or `13:15`. A block runs up to, but not including, its End time.
+- **Cohort:** a cohort name from the Students tab. For several cohorts, separate them with commas (`A, B`). For everyone, type `All`. Leave it blank to show all students.
+- **Location:** optional. It becomes the selected location in the app during that block. Picking from the dropdown keeps names consistent, but you can type a new one.
+
+### Central Sheet tabs
+
+| Tab | Purpose |
+|---|---|
+| `Events` | Every submitted event from every classroom |
+| `Classrooms` | Classroom name and classroom Sheet link. Filled in by **Add a classroom…** |
+| `Lists` | Behavior buttons (column A) and location choices (column B), shared by all classrooms. Behaviors added in the app appear here automatically. |
+| `Settings` | School name, and how many days to keep records |
+| `Deletion Log` | When automatic deletion ran and how many records it removed. No student data. |
+
+## Using the app
+
+On a laptop or iPad in landscape, the four steps run left to right. An iPad in portrait shows them two by two, and a phone stacks them.
+
+1. **Student.** Shows the cohort scheduled for this classroom right now, e.g. "Cohort A · 8:00–10:30 AM". Tap **Show all students** for everyone, or **+ Other student** to type a name.
+2. **Behavior(s).** Tap every behavior that applies. **+ New behavior** adds one on the spot. It's also added to the shared `Lists` tab, so it becomes a button for everyone.
+3. **Effectee(s)** *(optional)*. Students in the class and the classroom's staff. **+ Add person** covers anyone else.
+4. **Location.** Selected automatically from the schedule. Tap a different location to change it, or tap the selected one to clear it. Location isn't required to save.
 
 The top bar has:
-- **🕒 Now.** The event time defaults to the moment you save. Tap it to choose a different date and time, and the student list and location switch to whatever was scheduled then.
-- **📍 Location.** Filled in from the schedule when it lists one. Tap to change it.
+- **🕒 Now.** The event time defaults to the moment you save. Tap it to pick another date and time, and the cohort and location switch to that time's schedule.
+- **A classroom picker**, shown only to staff listed in more than one classroom.
 
-The bottom bar has **Notes**, which opens a box for typing details, and **Save event**. The save button tells you what's still missing until the event is ready to save. After saving, everything clears and the time goes back to "Now."
+The bottom bar has **Notes**, which opens a box for typing details, and **Save event**. The save button says what's still missing (a student and at least one behavior). After saving, everything clears and goes back to "Now".
 
-## What gets recorded
-
-The `Events` tab has these columns:
+## What gets recorded (central `Events` tab)
 
 | Column | Filled in by |
 |---|---|
 | Record ID | automatic |
 | Entered At | automatic (date and time saved) |
 | Entered By | automatic (the signed-in staff email) |
-| Classroom | automatic, from the `Users` tab |
-| Event Time | "now" when saved, or the date and time chosen with the 🕒 button |
-| Student Name | staff (required) |
+| Classroom | automatic |
+| Event Time | "now" when saved, or the date and time chosen with 🕒 |
+| Student Name | staff |
+| Cohort | automatic, from the classroom's Students tab |
 | Behaviors | staff (one or more, separated by `; `) |
 | Effectees | staff (optional, separated by `; `) |
-| Location | from the schedule, or picked by staff |
+| Location | from the schedule, or picked by staff (optional) |
 | Notes | staff (optional, up to 2,000 characters) |
 
-## Tabs in each school's Sheet
+## Setup (once per school)
 
-| Tab | Purpose |
-|---|---|
-| `Events` | All submitted records |
-| `Users` | Who may use the form. Column A is the email; column B is the classroom. Leave the classroom blank for staff who work in several rooms; they'll type it in. |
-| `Roster` | Every student in each classroom: column A is the classroom, column B is the name. Used for **Show all students** and when nothing is scheduled. |
-| `Schedule` | Optional. Which students are in a classroom at which times. See below. |
-| `Lists` | Behavior buttons (column A) and location choices (column B). Behaviors added from the app show up here automatically. |
-| `Settings` | School name, and how many days to keep records |
-| `Deletion Log` | When automatic deletion ran and how many records it removed. No student data. |
+Use a **school** Google account. Ideally it's an administrator or a shared role account, not a teacher's account, which could be removed when they leave.
 
-### The Schedule tab
-
-Each row is one block of time. Put all the students for that block in one cell, separated by commas.
-
-| Classroom | Days | Start | End | Location | Students |
-|---|---|---|---|---|---|
-| Room 5 | Mon-Fri | 8:00 AM | 10:30 AM | Classroom | Avery T., Blake R., Casey M. |
-| Room 5 | MWF | 10:30 AM | 11:15 AM | Gym | Avery T., Dana L. |
-| Room 5 | Tu/Th | 10:30 AM | 11:15 AM | Library | Blake R., Casey M. |
-
-- **Days:** `Mon-Fri`, `Weekdays`, `MWF`, `Tu/Th`, `Mon, Wed`, `Daily`, or blank for every day.
-- **Start / End:** `8:00 AM`, `1:15 PM` or `13:15`. A block runs from Start up to, but not including, End.
-- **Location** is optional. If filled in, it becomes the default location during that block.
-- If no block matches the current time, the app shows every student in the classroom from the `Roster` and `Schedule` tabs.
-
-## Setup (once per school, about 15 minutes)
-
-Use a **school** Google account. Ideally it's an administrator or a shared role account, not a teacher's personal school account that could be removed when the teacher leaves.
-
-1. **Create the Sheet.** In Google Drive, ideally in a Shared Drive that only administrators can access, create a new blank Google Sheet. Name it, e.g., `Behavior Tracker – Lincoln Elementary`.
-2. **Add the code.** In the Sheet, go to **Extensions → Apps Script**.
-   - In `Code.gs`, select all of the starter code (Ctrl+A / ⌘+A) and delete it, **including the `function myFunction() { }` lines**. Then paste in the contents of [`src/Code.gs`](src/Code.gs). If the pasted code ends up inside `myFunction`, the Behavior Tracker menu won't appear.
+### 1. Create the central Sheet and add the code
+1. In Google Drive, ideally in a Shared Drive only administrators can access, create a blank Google Sheet, e.g. `Behavior Tracker – Lincoln Elementary`.
+2. In the Sheet, go to **Extensions → Apps Script**.
+   - In `Code.gs`, select all of the starter code (Ctrl+A / ⌘+A) and delete it, **including the `function myFunction() { }` lines**. Then paste in [`src/Code.gs`](src/Code.gs). If the pasted code ends up inside `myFunction`, the Behavior Tracker menu won't appear.
    - Click **+ → HTML**, name it `Index` (exactly), and paste in [`src/Index.html`](src/Index.html).
-   - Click **Project Settings** (gear icon) and tick **Show "appsscript.json" manifest file in editor**. Go back to the editor and replace that file's contents with [`src/appsscript.json`](src/appsscript.json). If your school isn't in US Eastern time, change `"timeZone"` (e.g. `America/Chicago`, `America/Denver`, `America/Los_Angeles`).
+   - Click **Project Settings** (⚙️), tick **Show "appsscript.json" manifest file in editor**, then replace that file's contents with [`src/appsscript.json`](src/appsscript.json). If your school isn't in US Eastern time, change `"timeZone"` (e.g. `America/Chicago`).
    - Click **Save**.
-3. **Create the tabs.** Reload the Sheet. A **Behavior Tracker** menu appears. Choose **Behavior Tracker → Set up tabs** and approve the permissions prompt. The script asks only for access to *this* spreadsheet, not your whole Drive.
-4. **Fill in the tabs:** `Users` (staff emails and classrooms), `Roster`, `Lists`, `Settings`, and optionally `Schedule`.
-5. **Publish the form.** In Apps Script, choose **Deploy → New deployment**. Pick type **Web app**, then set:
+3. Reload the Sheet. Choose **Behavior Tracker → Set up tabs** and approve the permissions. Google will say the script can "see, edit, create and delete your spreadsheets". The script needs this so it can create classroom Sheets and read them. It only opens the Sheets listed on the `Classrooms` tab.
+4. Edit `Lists` and `Settings`.
+
+### 2. Add each classroom
+1. Choose **Behavior Tracker → Add a classroom…** and type its name, e.g. `Room 5`. This creates a classroom Sheet in your Drive and lists it on the `Classrooms` tab.
+2. Open the new Sheet from the link on the `Classrooms` tab, and **share it with the classroom teacher as an Editor**.
+3. The teacher fills in Students, Staff and the Monday–Friday tabs.
+4. When the classrooms are filled in, choose **Behavior Tracker → Check classroom Sheets**. It reports anything it can't read, such as a time it doesn't understand, a cohort with no students, or a Sheet it can't open.
+
+> Already have a classroom Sheet made some other way? Add its name and link to the `Classrooms` tab by hand. It needs the same tabs and columns, and it must be shared with the central Sheet's owner.
+
+### 3. Publish the web app
+1. In Apps Script, choose **Deploy → New deployment → Web app**, then set:
    - **Execute as:** *Me*
    - **Who has access:** *Anyone within [your school domain]*
+2. Click **Deploy** and copy the **Web app URL**. Every classroom in the school uses this one link.
+3. While testing, **Deploy → Test deployments** gives a `/dev` link that always runs your latest saved code. Only people with edit access to the script can open it.
 
-   Click **Deploy** and copy the **Web app URL**.
-6. **Turn on automatic deletion.** Choose **Behavior Tracker → Turn on automatic deletion**. First set the number of days on the `Settings` tab to match your district's records-retention rules (see the FERPA notes).
-7. **Check the Sheet's sharing.** Click **Share** and make sure only the people who need to review records have access, and that General access is **Restricted**.
+### 4. Turn on automatic deletion
+First set `Delete records after (days)` on the `Settings` tab to match your district's records-retention rules (see the FERPA notes). Then choose **Behavior Tracker → Turn on automatic deletion**.
 
-### Setting up classroom devices
-
-On each classroom phone, iPad or laptop:
-
-1. Sign in to the browser with the school Google account listed on the `Users` tab.
-2. Open the Web app URL and bookmark it, or use **Share → Add to Home Screen** on iPhone/iPad.
+### 5. Set up classroom devices
+1. Sign in to the browser with a school account that's listed on that classroom's Staff tab.
+2. Open the web app URL and bookmark it, or use **Share → Add to Home Screen** on iPhone/iPad.
 3. Make sure the device has a screen lock.
-
-If a device is signed in to more than one Google account, the browser may open the form as the wrong account. Use one account per browser.
-
-### Setting up the other schools
-
-Repeat the setup for each school so each one has its own Sheet and its own web address. Once one school works, you can use **File → Make a copy** to start the next one; the script is copied along with it. Then:
-
-- Delete any rows on the `Events`, `Users`, `Roster` and `Deletion Log` tabs in the copy, keeping the header rows.
-- Do step 5 again in the copy to get that school's own URL.
-- Do step 6 again, because automatic deletion doesn't carry over to copies.
 
 ## Updating the code later
 
-Paste in the new code, then run **Behavior Tracker → Set up tabs** in the Sheet; it adds any new tabs and is safe to run again. If the `Events` tab already holds records in an older column layout, setup renames it to `Events (old format)` and starts a fresh one. Nothing is deleted. Then go to **Deploy → Manage deployments → ✏️ Edit**, set **Version: New version**, and click **Deploy**. The web address stays the same.
+1. Paste in the new code.
+2. Run **Behavior Tracker → Set up tabs**. It adds anything new and is safe to run again. If the `Events` tab holds records in an older column layout, it's renamed `Events (old format)` and a fresh one is started. Nothing is deleted.
+3. Go to **Deploy → Manage deployments → ✏️ Edit**, set **Version: New version**, and click **Deploy**. The web address stays the same.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| No **Behavior Tracker** menu after reloading the Sheet | In the Apps Script editor, pick `setup` in the function dropdown next to **Run**, then click **Run**. That creates the tabs without the menu. Common causes of a missing menu: being signed in to more than one Google account in the browser (use a single-account window), a script that wasn't saved or was only partly pasted, or a script created at script.google.com instead of from the Sheet's **Extensions → Apps Script**. |
-| "Not authorized" | Make sure the signed-in email is on the `Users` tab, spelled exactly right. |
-| "You need access" or a Google sign-in page | The device isn't signed in with a school account, or the deployment's access isn't set to your domain. |
-| A classroom picker appears in the top bar | That user's classroom is blank on the `Users` tab. |
-| Students missing from the list | Check the `Schedule` times and days, or tap **Show all students**. Changes to the Sheet appear after reloading the page. |
-| A Schedule row is ignored | Check that its Days and times use one of the formats above and that End is after Start. |
+| No **Behavior Tracker** menu after reloading the Sheet | Make sure no `function myFunction() {` wrapper is left around the code. You can also run any menu item from the Apps Script editor: choose `setup`, `enableAutoDelete`, etc. in the function dropdown and click **Run**. If you're signed in to several Google accounts, try a window with only your school account. |
+| "Not authorized" | The signed-in email isn't on any classroom's Staff tab, or was added less than 5 minutes ago. Run **Check classroom Sheets** to refresh straight away. |
+| "Could not open the Sheet for …" | The link on the `Classrooms` tab is wrong, or the classroom Sheet isn't shared with the central Sheet's owner. |
+| Wrong or missing students | Check the cohort names match between Students and that day's tab, and that the times are right. **Check classroom Sheets** lists problems. Sheet changes appear after reloading the app. |
+| No cohort shown on weekends or outside school hours | That's expected. All students are shown when nothing is scheduled. |
 
 ## Development
 

@@ -8,12 +8,12 @@ Student names together with behavior records are **education records** under FER
 
 | Concern | How the app handles it |
 |---|---|
-| **Where data is stored** | Only in the school's Google Sheet, inside the school's Google Workspace for Education account. No other servers, databases, analytics or third-party services are involved. |
+| **Where data is stored** | Behavior records are stored only in the school's **central** Google Sheet. Classroom Sheets hold student names, cohorts, staff and schedules, but **no behavior records**. All of these Sheets are inside the school's Google Workspace for Education account. No other servers, databases, analytics or third-party services are involved. |
 | **Data on classroom devices** | Nothing is saved on the device. The page uses no cookies or local storage, and text boxes have browser autofill turned off so names aren't remembered. The form clears after each save. If a save fails, the typed text stays on screen only until the page is closed. |
-| **Who can submit** | Only signed-in accounts in the school's Google domain **and** listed on the `Users` tab. Students have school accounts too, so the `Users` list matters. |
-| **Who can read records** | Only people the Sheet is shared with. The form runs as the Sheet owner, so staff can add records without being able to see any. The form never displays existing records. |
+| **Who can submit** | Only signed-in accounts in the school's Google domain **and** listed on a classroom Sheet's `Staff` tab, and only for that classroom. Students have school accounts too, so the Staff lists matter. Changes to a Staff tab take effect within 5 minutes; the cached list holds staff emails only, no student information. |
+| **Who can read records** | Only people the central Sheet is shared with. The app runs as the central Sheet's owner, so staff can add records without being able to see any. The app never displays existing records, and teachers editing a classroom Sheet see no behavior records there. |
 | **Accountability** | Every record stores who entered it and when. |
-| **Script permissions** | Limited to *this one spreadsheet* (`spreadsheets.currentonly`), plus the user's email address for sign-in checks. No access to the rest of Google Drive. |
+| **Script permissions** | Google Sheets access for the central Sheet's owner (`spreadsheets`), so the script can create classroom Sheets and read them. Google's approval screen describes this as access to *all* the owner's spreadsheets. **The code only opens the central Sheet and the Sheets listed on its `Classrooms` tab.** It has no access to other Drive files (Docs, PDFs, etc.), and it also uses the signed-in user's email address for access checks. Your IT lead can review the code in `src/Code.gs`. |
 | **Logs** | The code never writes student data to Apps Script logs. |
 | **Deletion** | Automatic nightly deletion of records older than the number of days set on the `Settings` tab. Each run is logged with counts only. |
 | **Input safety** | Entries are length-limited, and anything that looks like a spreadsheet formula is stored as plain text. |
@@ -23,12 +23,15 @@ Student names together with behavior records are **education records** under FER
 ### Before go-live
 - [ ] **Confirm the Google Workspace for Education agreement covers FERPA.** Google's Workspace for Education terms treat Google as a "school official" under FERPA, but your district's admin should confirm the district accepted them (including the Data Processing Amendment) in the Google Admin console.
 - [ ] **Choose who owns the Sheet.** Use an administrator or role account, ideally in a **Shared Drive**, so records aren't tied to one teacher's account and aren't lost or orphaned when someone leaves.
-- [ ] **Limit sharing.** Share the Sheet only with staff who have a *legitimate educational interest*, such as administrators, counselors or the behavior team. Set General access to **Restricted**, never "Anyone with the link."
+- [ ] **Limit sharing.** Share the central Sheet only with staff who have a *legitimate educational interest*, such as administrators, counselors or the behavior team. Share each classroom Sheet only with that classroom's teacher(s). Set General access on every Sheet to **Restricted**, never "Anyone with the link."
+- [ ] **Decide who manages Staff lists.** Teachers who can edit a classroom Sheet control who can log events for that classroom. Make sure teachers know to list only school accounts of staff who work in their room, and to remove people who leave.
 - [ ] **Set retention to match your rules.** Many states and districts have records-retention schedules for discipline and behavior records, and some *require* keeping them for a minimum time. Set `Delete records after (days)` to fit your district's schedule, not a guess.
 - [ ] **Agree on what goes in Notes.** Ask staff to write brief, objective descriptions of behavior. Avoid medical or diagnosis details, and information about other students beyond the effectee's name.
 
 ### Ongoing
-- [ ] Keep the `Users` tab current. Remove staff who leave or change roles.
+- [ ] Keep each classroom's `Staff` tab current. Remove staff who leave or change roles.
+- [ ] Remove a classroom's row from the `Classrooms` tab when it closes, then delete its classroom Sheet.
+- [ ] Delete classroom Sheets, or clear their Students tabs, at the end of each school year, since they contain student names.
 - [ ] Classroom devices need a screen lock and should be signed in with school accounts only, never personal Google accounts.
 - [ ] Avoid downloading the Sheet (Excel, CSV or PDF) to personal devices or emailing copies. Each copy is another place FERPA data lives, outside the deletion schedule.
 - [ ] Don't paste real student records into AI tools, chat apps or support tickets.
@@ -38,7 +41,7 @@ Student names together with behavior records are **education records** under FER
 
 When the script deletes rows, they disappear from the Sheet, but some copies can remain:
 
-1. **Google Sheets version history.** Earlier versions of the Sheet, which still contain the deleted rows, stay in **File → Version history** and can't be selectively removed. To remove them, an administrator can periodically, e.g. each school year:
+1. **Google Sheets version history.** Earlier versions of the central Sheet, which still contain the deleted rows, stay in **File → Version history** and can't be selectively removed. To remove them, an administrator can periodically, e.g. each school year:
    1. Make a fresh copy of the Sheet. Copies don't carry over version history.
    2. Re-deploy the web app from the copy and turn automatic deletion back on.
    3. Delete the old Sheet and empty it from Trash. In a Shared Drive, a manager must empty that drive's Trash.
@@ -51,10 +54,11 @@ When the script deletes rows, they disappear from the Sheet, but some copies can
 Classroom device (browser, school account)
         │  HTTPS, Google sign-in, domain-only
         ▼
-Apps Script web app (runs in the school's Google Workspace as the Sheet owner)
-        │  checks the Users tab, validates the entry
+Apps Script web app (runs in the school's Google Workspace as the central Sheet's owner)
+        │  checks the classroom's Staff tab ◄── reads ── Classroom Sheets (Students, Staff, schedules)
+        │  validates the entry
         ▼
-School's Google Sheet → Events tab  (shared only with authorized reviewers)
+Central Google Sheet → Events tab  (shared only with authorized reviewers)
 ```
 
 Nothing leaves Google Workspace at any step.
