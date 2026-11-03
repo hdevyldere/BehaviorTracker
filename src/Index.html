@@ -165,10 +165,10 @@
       <div class="chips" id="behaviorChips" role="group" aria-labelledby="hBehavior"></div>
     </section>
 
-    <section class="step" id="stepEffectee" aria-labelledby="hEffectee">
-      <h2 id="hEffectee"><span class="num">3</span> Effectee(s) <span class="opt">optional</span></h2>
-      <div class="hint">Who was affected</div>
-      <div class="chips" id="effecteeChips" role="group" aria-labelledby="hEffectee"></div>
+    <section class="step" id="stepAdults" aria-labelledby="hAdults">
+      <h2 id="hAdults"><span class="num">3</span> Adults present</h2>
+      <div class="hint">Optional · tap everyone who was there</div>
+      <div class="chips" id="adultChips" role="group" aria-labelledby="hAdults"></div>
     </section>
 
     <section class="step" id="stepLocation" aria-labelledby="hLocation">
@@ -234,10 +234,10 @@
   var narrow = window.matchMedia('(max-width: 767px)');
 
   var state = null;
-  var extras = { students: [], behaviors: [], effectees: [] }; // added on the spot, this page only
+  var extras = { students: [], behaviors: [], adults: [] }; // added on the spot, this page only
   function freshState() {
     return {
-      student: '', behaviors: [], effectees: [], notes: '',
+      student: '', behaviors: [], adults: [], notes: '',
       when: null,              // null = "now"; otherwise { date: 'YYYY-MM-DD', time: 'HH:MM' }
       location: '', locationTouched: false, showAll: false,
       ci: state ? state.ci : 0 // index of the selected classroom
@@ -367,7 +367,6 @@
     students.forEach(function (name) {
       sc.appendChild(chip(name, same(name, state.student), function () {
         state.student = same(name, state.student) ? '' : name;
-        state.effectees = state.effectees.filter(function (e) { return !same(e, state.student); });
         render();
         if (state.student && narrow.matches) $('stepBehavior').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }));
@@ -399,34 +398,30 @@
       });
     }));
 
-    // ----- 3. Effectees: students shown in step 1, then staff, then anyone added -----
-    var ec = $('effecteeChips');
-    ec.innerHTML = '';
+    // ----- 3. Adults present: classroom staff, then family, then the rest of the school -----
+    var ac = $('adultChips');
+    ac.innerHTML = '';
     var shown = [];
-    function effecteeChip(name) {
-      shown.push(name);
-      ec.appendChild(chip(name, has(state.effectees, name), function () {
-        toggle(state.effectees, name);
-        render();
-      }));
+    function adultGroup(label, names) {
+      names = names.filter(function (n) { return !has(shown, n); });
+      if (!names.length) return;
+      ac.appendChild(groupLabel(label));
+      names.forEach(function (name) {
+        shown.push(name);
+        ac.appendChild(chip(name, has(state.adults, name), function () {
+          toggle(state.adults, name);
+          render();
+        }));
+      });
     }
-    students.filter(function (n) { return !same(n, state.student); }).forEach(effecteeChip);
-    var staff = room().staff.filter(function (n) { return !has(shown, n); });
-    if (staff.length) {
-      ec.appendChild(groupLabel('Staff'));
-      sorted(staff).forEach(effecteeChip);
-    }
-    var others = extras.effectees.concat(state.effectees).filter(function (n) { return !has(shown, n); });
-    var uniqueOthers = [];
-    others.forEach(function (n) { addUnique(uniqueOthers, n); });
-    if (uniqueOthers.length) {
-      ec.appendChild(groupLabel('Others'));
-      uniqueOthers.forEach(effecteeChip);
-    }
-    ec.appendChild(addChip('+ Add person', function () {
-      openAdd('Add an effectee', 'Name (student, staff member, etc.)', function (name) {
-        addUnique(extras.effectees, name);
-        addUnique(state.effectees, name);
+    adultGroup('This classroom', sorted(room().staff));
+    adultGroup('Family', config.family);           // kept in the order of the Lists tab
+    adultGroup('Other school staff', config.schoolStaff);
+    adultGroup('Others', extras.adults.concat(state.adults));
+    ac.appendChild(addChip('+ Add adult', function () {
+      openAdd('Add an adult', 'Name or relation (e.g. Bus driver, Aunt)', function (name) {
+        addUnique(extras.adults, name);
+        addUnique(state.adults, name);
         render();
       });
     }));
@@ -455,7 +450,7 @@
     // ----- Step markers, notes and submit -----
     $('stepStudent').classList.toggle('done', !!state.student);
     $('stepBehavior').classList.toggle('done', state.behaviors.length > 0);
-    $('stepEffectee').classList.toggle('done', state.effectees.length > 0);
+    $('stepAdults').classList.toggle('done', state.adults.length > 0);
     $('stepLocation').classList.toggle('done', !!state.location);
     $('notesBtn').textContent = state.notes ? 'Notes ✓' : 'Notes';
     $('notesBtn').classList.toggle('has-notes', !!state.notes);
@@ -538,7 +533,7 @@
   $('classroom').addEventListener('change', function () {
     state.ci = Number(this.value);
     state.student = '';
-    state.effectees = [];
+    state.adults = [];
     state.showAll = false;
     state.locationTouched = false;
     render();
@@ -558,7 +553,7 @@
       when: state.when ? state.when.date + 'T' + state.when.time : '',
       student: state.student,
       behaviors: state.behaviors.slice(),
-      effectees: state.effectees.slice(),
+      adults: state.adults.slice(),
       location: state.location,
       notes: state.notes
     };

@@ -25,7 +25,8 @@ var SHEETS = {
   CLASSROOMS: 'Classrooms',
   LISTS: 'Lists',
   SETTINGS: 'Settings',
-  LOG: 'Deletion Log'
+  LOG: 'Deletion Log',
+  SCHOOL_STAFF: 'School Staff'
 };
 
 var CLASS_TABS = { STUDENTS: 'Students', STAFF: 'Staff' };
@@ -33,14 +34,14 @@ var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']; // day 
 
 var EVENT_HEADERS = [
   'Record ID', 'Entered At', 'Entered By', 'Classroom', 'Event Time',
-  'Student Name', 'Cohort', 'Behaviors', 'Effectees', 'Location', 'Notes'
+  'Student Name', 'Cohort', 'Behaviors', 'Adults Present', 'Location', 'Notes'
 ];
 var COL_ENTERED_AT = 2; // 1-based column number of "Entered At"
 var DAY_HEADERS = ['Start', 'End', 'Cohort', 'Location'];
 
 var LIMITS = { name: 100, notes: 2000, items: 20 };
 var LIST_SEPARATOR = '; ';
-var STAFF_CACHE_KEY = 'staffIndex:v2';
+var STAFF_CACHE_KEY = 'staffIndex:v3';
 var STAFF_CACHE_SECONDS = 300; // staff changes on classroom Sheets apply within 5 minutes
 
 var DEFAULT_BEHAVIORS = [
@@ -49,6 +50,11 @@ var DEFAULT_BEHAVIORS = [
 ];
 var DEFAULT_LOCATIONS = [
   'Classroom', 'Hallway', 'Cafeteria', 'Playground', 'Gym', 'Restroom', 'Bus', 'Other'
+];
+
+var DEFAULT_FAMILY = [
+  'Mom', 'Dad', 'Stepmom', 'Stepdad', 'Grandmother', 'Grandfather', 'Guardian',
+  'Foster parent', 'Aunt', 'Uncle', 'Older sibling'
 ];
 
 var SETTING_SCHOOL = 'School name';
@@ -101,12 +107,22 @@ function setup() {
   ensureSheet_(ss, SHEETS.CLASSROOMS, [['Classroom', 'Classroom Sheet link']]);
   ensureSheet_(ss, SHEETS.LOG, [['Ran At', 'Run By', 'Records Deleted', 'Cutoff']]);
 
-  var listRows = [['Behaviors', 'Locations']];
-  var n = Math.max(DEFAULT_BEHAVIORS.length, DEFAULT_LOCATIONS.length);
+  var listRows = [['Behaviors', 'Locations', 'Family']];
+  var n = Math.max(DEFAULT_BEHAVIORS.length, DEFAULT_LOCATIONS.length, DEFAULT_FAMILY.length);
   for (var i = 0; i < n; i++) {
-    listRows.push([DEFAULT_BEHAVIORS[i] || '', DEFAULT_LOCATIONS[i] || '']);
+    listRows.push([DEFAULT_BEHAVIORS[i] || '', DEFAULT_LOCATIONS[i] || '', DEFAULT_FAMILY[i] || '']);
   }
-  ensureSheet_(ss, SHEETS.LISTS, listRows);
+  var lists = ensureSheet_(ss, SHEETS.LISTS, listRows);
+  // Lists tabs from earlier versions have no Family column yet: add it with the defaults.
+  if (!String(lists.getRange(1, 3).getValue()).trim()) {
+    lists.getRange(1, 3).setValue('Family').setFontWeight('bold');
+    lists.getRange(2, 3, DEFAULT_FAMILY.length, 1).setValues(DEFAULT_FAMILY.map(function (f) { return [f]; }));
+  }
+
+  var schoolStaff = ensureSheet_(ss, SHEETS.SCHOOL_STAFF, [['Name']]);
+  schoolStaff.getRange('A1').setNote('Staff who work in the school but are not on a classroom\'s Staff tab ' +
+    '(e.g. principal, counselor, nurse). They appear under "Other school staff" in Adults present. ' +
+    'Staff from every classroom Sheet are included automatically.');
 
   ensureSheet_(ss, SHEETS.SETTINGS, [
     ['Setting', 'Value'],
@@ -121,7 +137,8 @@ function setup() {
 
   notify_(
     'Setup complete.\n\n' + (notes.length ? notes.join('\n') + '\n\n' : '') +
-    '1. Edit the Behaviors and Locations on the Lists tab.\n' +
+    '1. Edit the Behaviors, Locations and Family lists on the Lists tab.\n' +
+    '   Add non-classroom staff (principal, counselor…) on the School Staff tab.\n' +
     '2. Set the school name and how long to keep records on the Settings tab.\n' +
     '3. Use Behavior Tracker > Add a classroom… for each classroom.\n' +
     '4. Use Behavior Tracker > Turn on automatic deletion.'
@@ -176,7 +193,7 @@ function createClassroomSheet_(title) {
   var staff = ss.insertSheet(CLASS_TABS.STAFF);
   writeHeader_(staff, ['Name', 'Email']);
   staff.getRange('B1').setNote('School Google account email. Everyone listed here can log ' +
-    'events for this classroom, and their names appear as effectee choices.');
+    'events for this classroom, and their names appear first under "Adults present".');
   staff.setColumnWidth(1, 200);
   staff.setColumnWidth(2, 260);
 
@@ -292,6 +309,8 @@ function getConfig() {
     email: user.email,
     behaviors: lists[0] || [],
     locations: lists[1] || [],
+    family: lists[2] || [],
+    schoolStaff: getSchoolStaff_(),
     classrooms: user.classrooms.map(function (name) {
       var c = loadClassroom_(name);
       return { name: c.name, students: c.students, staff: c.staffNames, schedule: c.schedule };
@@ -325,7 +344,7 @@ function submitEvent(input) {
       safeCell_(record.student),
       safeCell_(record.cohort),
       safeCell_(behaviors.join(LIST_SEPARATOR)),
-      safeCell_(record.effectees.join(LIST_SEPARATOR)),
+      safeCell_(record.adults.join(LIST_SEPARATOR)),
       safeCell_(record.location),
       safeCell_(record.notes)
     ]);
@@ -474,7 +493,8 @@ function parseClock_(text) {
 /* ------------------------------------------------------------------ */
 
 /**
- * { email: [classroom names] } built from every classroom Sheet's Staff tab.
+ * Built from every classroom Sheet's Staff tab:
+ *   { byEmail: { email: [classroom names] }, names: [every staff name] }
  * Cached for a few minutes so the app stays fast; holds no student information.
  */
 function getStaffIndex_() {
@@ -482,16 +502,17 @@ function getStaffIndex_() {
   var hit = cache.get(STAFF_CACHE_KEY);
   if (hit) return JSON.parse(hit);
 
-  var index = {};
+  var index = { byEmail: {}, names: [] };
   readClassroomList_().forEach(function (c) {
     try {
       var sheet = SpreadsheetApp.openByUrl(c.url).getSheetByName(CLASS_TABS.STAFF);
       if (!sheet || sheet.getLastRow() < 2) return;
-      sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getDisplayValues().forEach(function (r) {
-        var email = r[0].trim().toLowerCase();
+      sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
+        var name = r[0].trim(), email = r[1].trim().toLowerCase();
+        if (name && !containsText_(index.names, name)) index.names.push(name);
         if (!email) return;
-        index[email] = index[email] || [];
-        if (!containsText_(index[email], c.name)) index[email].push(c.name);
+        var rooms = index.byEmail[email] = index.byEmail[email] || [];
+        if (!containsText_(rooms, c.name)) rooms.push(c.name);
       });
     } catch (e) {
       // An unreadable classroom Sheet grants no access. "Check classroom Sheets" reports it.
@@ -501,11 +522,21 @@ function getStaffIndex_() {
   return index;
 }
 
+/** Every staff name in the school: the School Staff tab plus all classroom Staff tabs, sorted. */
+function getSchoolStaff_() {
+  var names = getStaffIndex_().names.slice();
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEETS.SCHOOL_STAFF);
+  ((readColumns_(sheet)[0]) || []).forEach(function (n) {
+    if (!containsText_(names, n)) names.push(n);
+  });
+  return names.sort(function (a, b) { return a.localeCompare(b); });
+}
+
 /** Returns { email, classrooms: [names] } if the user is on any classroom's Staff tab, else null. */
 function getAuthorizedUser_() {
   var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   if (!email) return null; // Outside the domain, or Google could not identify the user.
-  var classrooms = getStaffIndex_()[email];
+  var classrooms = getStaffIndex_().byEmail[email];
   if (!classrooms || !classrooms.length) return null;
   return { email: email, classrooms: classrooms };
 }
@@ -531,7 +562,7 @@ function validateEvent_(input, user) {
     classroom: classroom,
     student: clean_(input.student, LIMITS.name),
     behaviors: cleanList_(input.behaviors),
-    effectees: cleanList_(input.effectees),
+    adults: cleanList_(input.adults),
     location: clean_(input.location, LIMITS.name),
     notes: clean_(input.notes, LIMITS.notes, true),
     eventTime: parseEventTime_(input.when),

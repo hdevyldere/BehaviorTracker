@@ -40,7 +40,7 @@ Classroom Sheet (Room 7) ─┘                       (one link)                
 | Mr. Jones | jones@yourschool.org |
 
 - Everyone listed can log events for this classroom.
-- Their names appear as effectee choices.
+- Their names appear first under **Adults present**.
 - Adding or removing someone takes effect within 5 minutes.
 
 **Monday – Friday:** one tab per day, one row per block of time.
@@ -61,7 +61,8 @@ Classroom Sheet (Room 7) ─┘                       (one link)                
 |---|---|
 | `Events` | Every submitted event from every classroom |
 | `Classrooms` | Classroom name and classroom Sheet link. Filled in by **Add a classroom…** |
-| `Lists` | Behavior buttons (column A) and location choices (column B), shared by all classrooms. Behaviors added in the app appear here automatically. |
+| `Lists` | Behavior buttons (column A), location choices (column B) and family relations for Adults present (column C), shared by all classrooms. Behaviors added in the app appear here automatically. |
+| `School Staff` | Names of staff who aren't on any classroom's Staff tab, e.g. principal, counselor, nurse. They appear under "Other school staff". Staff from classroom Sheets are included automatically. |
 | `Settings` | School name, and how many days to keep records |
 | `Deletion Log` | When automatic deletion ran and how many records it removed. No student data. |
 
@@ -71,7 +72,12 @@ On a laptop or iPad in landscape, the four steps run left to right. An iPad in p
 
 1. **Student.** Shows the cohort scheduled for this classroom right now, e.g. "Cohort A · 8:00–10:30 AM". Tap **Show all students** for everyone, or **+ Other student** to type a name.
 2. **Behavior(s).** Tap every behavior that applies. **+ New behavior** adds one on the spot. It's also added to the shared `Lists` tab, so it becomes a button for everyone.
-3. **Effectee(s)** *(optional)*. Students in the class and the classroom's staff. **+ Add person** covers anyone else.
+3. **Adults present** *(optional)*. Tap everyone who was there. The list comes in three groups:
+   - **This classroom:** the classroom Sheet's Staff tab.
+   - **Family:** Mom, Dad, Stepmom and so on, from the `Family` column of the central `Lists` tab, in that order.
+   - **Other school staff:** everyone on other classrooms' Staff tabs, plus the central `School Staff` tab.
+
+   **+ Add adult** covers anyone else, such as a bus driver or substitute.
 4. **Location.** Selected automatically from the schedule. Tap a different location to change it, or tap the selected one to clear it. Location isn't required to save.
 
 The top bar has:
@@ -92,7 +98,7 @@ The bottom bar has **Notes**, which opens a box for typing details, and **Save e
 | Student Name | staff |
 | Cohort | automatic, from the classroom's Students tab |
 | Behaviors | staff (one or more, separated by `; `) |
-| Effectees | staff (optional, separated by `; `) |
+| Adults Present | staff (optional, separated by `; `) |
 | Location | from the schedule, or picked by staff (optional) |
 | Notes | staff (optional, up to 2,000 characters) |
 
@@ -108,7 +114,7 @@ Use a **school** Google account. Ideally it's an administrator or a shared role 
    - Click **Project Settings** (⚙️), tick **Show "appsscript.json" manifest file in editor**, then replace that file's contents with [`src/appsscript.json`](src/appsscript.json). If your school isn't in US Eastern time, change `"timeZone"` (e.g. `America/Chicago`).
    - Click **Save**.
 3. Reload the Sheet. Choose **Behavior Tracker → Set up tabs** and approve the permissions. Google will say the script can "see, edit, create and delete your spreadsheets". The script needs this so it can create classroom Sheets and read them. It only opens the Sheets listed on the `Classrooms` tab.
-4. Edit `Lists` and `Settings`.
+4. Edit `Lists` and `Settings`, and add non-classroom staff to `School Staff`.
 
 ### 2. Add each classroom
 1. Choose **Behavior Tracker → Add a classroom…** and type its name, e.g. `Room 5`. This creates a classroom Sheet in your Drive and lists it on the `Classrooms` tab.

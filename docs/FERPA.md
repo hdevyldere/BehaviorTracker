@@ -26,7 +26,7 @@ Student names together with behavior records are **education records** under FER
 - [ ] **Limit sharing.** Share the central Sheet only with staff who have a *legitimate educational interest*, such as administrators, counselors or the behavior team. Share each classroom Sheet only with that classroom's teacher(s). Set General access on every Sheet to **Restricted**, never "Anyone with the link."
 - [ ] **Decide who manages Staff lists.** Teachers who can edit a classroom Sheet control who can log events for that classroom. Make sure teachers know to list only school accounts of staff who work in their room, and to remove people who leave.
 - [ ] **Set retention to match your rules.** Many states and districts have records-retention schedules for discipline and behavior records, and some *require* keeping them for a minimum time. Set `Delete records after (days)` to fit your district's schedule, not a guess.
-- [ ] **Agree on what goes in Notes.** Ask staff to write brief, objective descriptions of behavior. Avoid medical or diagnosis details, and information about other students beyond the effectee's name.
+- [ ] **Agree on what goes in Notes.** Ask staff to write brief, objective descriptions of behavior. Avoid medical or diagnosis details, and avoid naming other students. Use Adults present only for adults.
 
 ### Ongoing
 - [ ] Keep each classroom's `Staff` tab current. Remove staff who leave or change roles.
