@@ -347,8 +347,10 @@ function doGet() {
   var output;
   if (!user) {
     output = HtmlService.createHtmlOutput(
-      '<div style="font-family:system-ui,sans-serif;max-width:480px;margin:48px auto;padding:0 16px">' +
-      '<h2>Not authorized</h2>' +
+      '<div style="font-family:system-ui,sans-serif;max-width:480px;margin:48px auto;padding:24px;' +
+      'background:#fff8f1;color:#2b1d14;border-top:4px solid #f7b27a;border-radius:12px">' +
+      '<div style="color:#b4541a;font-weight:700;font-size:1.2rem">Apricot</div>' +
+      '<h2 style="margin:8px 0">Not authorized</h2>' +
       '<p>Your account is not on the Staff list of any classroom. ' +
       'Ask your classroom teacher or the tracker administrator to add your school email. ' +
       'New staff can take up to about 30 minutes to be recognized, or ask the administrator ' +
@@ -358,7 +360,7 @@ function doGet() {
     output = HtmlService.createTemplateFromFile('Index').evaluate();
   }
   return output
-    .setTitle('Behavior Tracker')
+    .setTitle('Apricot')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   // X-Frame-Options stays at its default (DENY), so the page cannot be embedded elsewhere.
 }

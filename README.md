@@ -1,6 +1,6 @@
 # BehaviorTracker
 
-A tap-to-record tool for classroom behavior events. Each classroom keeps its own small setup Sheet with students, cohorts, staff and a weekly schedule. Every event from every classroom is saved to **one central Google Sheet per school**.
+A tap-to-record tool for classroom behavior events. Staff see it as **Apricot**; the Sheet menu and setup files keep the name Behavior Tracker. Each classroom keeps its own small setup Sheet with students, cohorts, staff and a weekly schedule. Every event from every classroom is saved to **one central Google Sheet per school**.
 
 - Works on phones, iPads and laptops. There's nothing to install: it's just a web page, with one address per school.
 - No typing needed for most events. Tap the student, the behavior(s), who was affected, and check the location. Then tap **Save event**.
