@@ -4,9 +4,13 @@
  * Layout:
  *  - Central Sheet (this one): Events, Classrooms, Lists, Settings, Deletion Log.
  *    All events from every classroom are saved here and nowhere else.
- *  - One classroom Sheet per classroom (made with "Add a classroom"): Students (with
- *    cohorts), Staff, and a schedule tab for each weekday. The app reads these to know
- *    who may submit for a classroom and which students and location to suggest.
+ *  - One classroom Sheet per classroom (copied from a template): Students (with cohorts),
+ *    Staff, and a schedule tab for each weekday. The central Sheet pulls each one in with
+ *    IMPORTRANGE formulas on an "Import: <classroom>" tab, and the app reads those tabs.
+ *
+ * Permissions: the script only ever reads and writes THIS spreadsheet
+ * (spreadsheets.currentonly). It never opens classroom Sheets itself; access to each one
+ * is granted separately, by an administrator clicking "Allow access" on its Import tab.
  *
  * Privacy design (see docs/FERPA.md):
  *  - Event records are written only to this central Sheet. Nothing is sent to any other
@@ -16,8 +20,7 @@
  *    submit, and only for that classroom. Staff never need access to the central Sheet.
  *  - Staff can only add records. The web app never shows existing records.
  *  - Records can be deleted automatically after a set number of days (Settings tab).
- *  - Student data is never written to execution logs. The only cached data is the list
- *    of staff emails per classroom (no student information).
+ *  - Student data is never written to execution logs.
  */
 
 var SHEETS = {
@@ -29,7 +32,6 @@ var SHEETS = {
   SCHOOL_STAFF: 'School Staff'
 };
 
-var CLASS_TABS = { STUDENTS: 'Students', STAFF: 'Staff' };
 var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']; // day numbers 1-5
 
 var EVENT_HEADERS = [
@@ -42,8 +44,20 @@ var DAY_HEADERS = ['Start', 'End', 'Cohort', 'Location'];
 
 var LIMITS = { name: 100, notes: 2000, items: 20 };
 var LIST_SEPARATOR = '; ';
-var STAFF_CACHE_KEY = 'staffIndex:v3';
-var STAFF_CACHE_SECONDS = 300; // staff changes on classroom Sheets apply within 5 minutes
+
+// Layout of each "Import: <classroom>" tab. Row 1: labels. Row 2: IMPORTRANGE formulas,
+// which fill in the classroom Sheet's header row (row 2) and its data (row 3 down).
+var IMPORT_PREFIX = 'Import: ';
+var IMPORT_BLOCKS = [
+  { tab: 'Students', col: 1, headers: ['Student Name', 'Cohort'] },
+  { tab: 'Staff', col: 4, headers: ['Name', 'Email'] },
+  { tab: 'Monday', col: 7, headers: DAY_HEADERS },
+  { tab: 'Tuesday', col: 12, headers: DAY_HEADERS },
+  { tab: 'Wednesday', col: 17, headers: DAY_HEADERS },
+  { tab: 'Thursday', col: 22, headers: DAY_HEADERS },
+  { tab: 'Friday', col: 27, headers: DAY_HEADERS }
+];
+var IMPORT_URL_COL = 32; // row 1 of this column remembers which classroom Sheet the tab imports
 
 var DEFAULT_BEHAVIORS = [
   'Physical aggression', 'Verbal aggression', 'Disruption', 'Property damage',
@@ -141,98 +155,127 @@ function setup() {
     '1. Edit the Behaviors, Locations and Family lists on the Lists tab.\n' +
     '   Add non-classroom staff (principal, counselor…) on the School Staff tab.\n' +
     '2. Set the school name and how long to keep records on the Settings tab.\n' +
-    '3. Use Behavior Tracker > Add a classroom… for each classroom.\n' +
+    '3. Make one classroom template Sheet (see the README), copy it for each classroom, ' +
+    'then use Behavior Tracker > Add a classroom… for each one.\n' +
     '4. Use Behavior Tracker > Turn on automatic deletion.'
   );
 }
 
-/** Creates a new classroom Sheet with the right tabs and lists it on the Classrooms tab. */
+/**
+ * Lists a classroom Sheet on the Classrooms tab and creates its Import tab. The
+ * administrator then clicks "Allow access" once so the import can read that one Sheet.
+ */
 function addClassroom() {
   var ui = SpreadsheetApp.getUi();
-  var res = ui.prompt('Add a classroom', 'Classroom name (e.g. Room 5):', ui.ButtonSet.OK_CANCEL);
-  if (res.getSelectedButton() !== ui.Button.OK) return;
-  var name = res.getResponseText().replace(/\s+/g, ' ').trim();
-  if (!name) return;
-
   var ss = SpreadsheetApp.getActive();
   var list = ss.getSheetByName(SHEETS.CLASSROOMS);
   if (!list) { ui.alert('Run Behavior Tracker > Set up tabs first.'); return; }
+
+  var res = ui.prompt('Add a classroom (1 of 2)', 'Classroom name (e.g. Room 5):', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  var name = res.getResponseText().replace(/\s+/g, ' ').trim();
+  if (!name) return;
   if (readClassroomList_().some(function (c) { return sameText_(c.name, name); })) {
     ui.alert('There is already a classroom called "' + name + '".');
     return;
   }
 
-  var school = String(getSetting_(SETTING_SCHOOL) || '').trim();
-  var title = 'Behavior Tracker – ' + name + (school ? ' – ' + school : '') + ' (classroom setup)';
-  var classSheet = createClassroomSheet_(title);
-  list.appendRow([safeCell_(name), classSheet.getUrl()]);
-  CacheService.getScriptCache().remove(STAFF_CACHE_KEY);
+  res = ui.prompt('Add a classroom (2 of 2)',
+    'Paste the link to ' + name + '\'s classroom Sheet (made with File > Make a copy of your ' +
+    'classroom template):', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  var url = normalizeSheetUrl_(res.getResponseText());
+  if (!url) {
+    ui.alert('That doesn\'t look like a Google Sheets link. It should start with ' +
+      'https://docs.google.com/spreadsheets/d/…');
+    return;
+  }
+
+  list.appendRow([safeCell_(name), url]);
+  var tab = writeImportTab_(name, url);
+  tab.showSheet();
+  ss.setActiveSheet(tab);
+  tab.getRange('A2').activate();
 
   ui.alert(
-    'Classroom Sheet created',
-    '"' + title + '" is in your Google Drive and is listed on the Classrooms tab.\n\n' +
-    'Next:\n' +
-    '1. Open it from the Classrooms tab and share it with the classroom teacher as an Editor.\n' +
-    '2. The teacher fills in Students (with cohorts), Staff (names and school emails) ' +
-    'and the Monday–Friday schedule tabs.\n' +
-    '3. Staff listed on the Staff tab can then use the app for this classroom.',
+    'One more step: allow access',
+    'You are now on the "' + tab.getName() + '" tab.\n\n' +
+    '1. Click cell A2 (it shows #REF!) and choose "Allow access". This lets this Sheet read ' +
+    name + '\'s classroom Sheet, and nothing else.\n' +
+    '2. Then use Behavior Tracker > Check classroom Sheets. Once it shows ✓, the tab is ' +
+    'hidden and staff on that classroom\'s Staff tab can use the app.\n\n' +
+    'Make sure the classroom Sheet is shared with you (at least as a viewer).',
     ui.ButtonSet.OK
   );
 }
 
-/** Builds the classroom template tabs in a new spreadsheet. */
-function createClassroomSheet_(title) {
-  var ss = SpreadsheetApp.create(title);
-  var first = ss.getSheets()[0];
+/** Accepts a Google Sheets link and returns its plain form, or '' if it isn't one. */
+function normalizeSheetUrl_(text) {
+  var m = /\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/.exec(String(text || ''));
+  return m ? 'https://docs.google.com/spreadsheets/d/' + m[1] : '';
+}
 
-  var students = first.setName(CLASS_TABS.STUDENTS);
-  writeHeader_(students, ['Student Name', 'Cohort']);
-  students.getRange('B1').setNote('Cohort name, e.g. "A", "B" or "Morning group". ' +
-    'Use the same names in the Cohort column of the schedule tabs.');
-  students.setColumnWidth(1, 220);
+function importTabName_(classroom) {
+  return (IMPORT_PREFIX + classroom).slice(0, 100);
+}
 
-  var staff = ss.insertSheet(CLASS_TABS.STAFF);
-  writeHeader_(staff, ['Name', 'Email']);
-  staff.getRange('B1').setNote('School Google account email. Everyone listed here can log ' +
-    'events for this classroom, and their names appear first under "Adults present".');
-  staff.setColumnWidth(1, 200);
-  staff.setColumnWidth(2, 260);
+/** Creates (or rewrites) the Import tab for a classroom. Rewriting also forces a fresh import. */
+function writeImportTab_(name, url) {
+  var ss = SpreadsheetApp.getActive();
+  var tabName = importTabName_(name);
+  var sh = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
+  sh.clear();
+  IMPORT_BLOCKS.forEach(function (b) {
+    var lastCol = String.fromCharCode(64 + b.headers.length); // B or D
+    sh.getRange(1, b.col).setValue(b.tab).setFontWeight('bold');
+    sh.getRange(2, b.col).setFormula(
+      '=IMPORTRANGE("' + url + '", "\'' + b.tab + '\'!A1:' + lastCol + '")'
+    );
+  });
+  sh.getRange(1, IMPORT_URL_COL).setValue(url);
+  sh.setFrozenRows(1);
+  sh.getRange('A1').setNote('Filled in automatically from ' + name + '\'s classroom Sheet. ' +
+    'Edit the classroom Sheet, not this tab. If cell A2 shows #REF!, click it and choose "Allow access".');
+  return sh;
+}
 
-  var locations = readColumns_(SpreadsheetApp.getActive().getSheetByName(SHEETS.LISTS))[1] || [];
-  WEEKDAYS.forEach(function (day) {
-    var sh = ss.insertSheet(day);
-    writeHeader_(sh, DAY_HEADERS);
-    sh.getRange('A1').setNote('Start time, e.g. 8:00 AM');
-    sh.getRange('B1').setNote('End time, e.g. 10:30 AM. The block runs up to, but not including, this time.');
-    sh.getRange('C1').setNote('Cohort present (from the Students tab). Several: separate with commas. ' +
-      'Everyone: type All. Leave blank to show all students.');
-    sh.getRange('D1').setNote('Where the class is during this block. Becomes the default location in the app.');
-    sh.setColumnWidth(3, 160);
-    sh.setColumnWidth(4, 160);
-    if (locations.length) {
-      sh.getRange('D2:D200').setDataValidation(
-        SpreadsheetApp.newDataValidation().requireValueInList(locations, true).setAllowInvalid(true).build()
-      );
+/**
+ * Re-imports every classroom (so recent changes show up right away), removes Import tabs
+ * for classrooms no longer listed, and reports anything that needs attention.
+ */
+function checkClassrooms() {
+  var ss = SpreadsheetApp.getActive();
+  var classrooms = readClassroomList_();
+  var wanted = classrooms.map(function (c) { return importTabName_(c.name); });
+  var removed = [];
+  ss.getSheets().forEach(function (sh) {
+    var n = sh.getName();
+    if (n.indexOf(IMPORT_PREFIX) === 0 && wanted.indexOf(n) < 0) {
+      ss.deleteSheet(sh);
+      removed.push(n);
     }
   });
-  return ss;
-}
-
-function writeHeader_(sheet, headers) {
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
-  sheet.setFrozenRows(1);
-}
-
-/** Reports on every classroom Sheet: can it be opened, and is anything in it unreadable? */
-function checkClassrooms() {
-  CacheService.getScriptCache().remove(STAFF_CACHE_KEY);
-  var lines = [];
-  var classrooms = readClassroomList_();
   if (!classrooms.length) {
     notify_('No classrooms yet. Use Behavior Tracker > Add a classroom….');
     return;
   }
+
+  var badLinks = [];
   classrooms.forEach(function (c) {
+    var url = normalizeSheetUrl_(c.url);
+    if (url) writeImportTab_(c.name, url);
+    else badLinks.push(c.name);
+  });
+  SpreadsheetApp.flush();
+  waitForImports_(classrooms, 30);
+
+  var lines = [];
+  classrooms.forEach(function (c) {
+    var tab = ss.getSheetByName(importTabName_(c.name));
+    if (badLinks.indexOf(c.name) >= 0) {
+      lines.push('✗ ' + c.name + ': the link on the Classrooms tab is not a Google Sheets link.');
+      return;
+    }
     try {
       var data = loadClassroom_(c.name);
       var blocks = 0;
@@ -241,11 +284,29 @@ function checkClassrooms() {
         data.staffEmails.length + ' staff, ' + blocks + ' schedule blocks';
       if (data.problems.length) line += '\n    ⚠ ' + data.problems.join('\n    ⚠ ');
       lines.push(line);
+      if (tab) tab.hideSheet();
     } catch (e) {
       lines.push('✗ ' + c.name + ': ' + e.message);
+      if (tab) tab.showSheet();
     }
   });
+  if (removed.length) lines.push('Removed tabs for classrooms no longer listed: ' + removed.join(', '));
   notify_(lines.join('\n\n'));
+}
+
+/** Waits (up to maxSeconds) while any Import tab still shows "Loading…". */
+function waitForImports_(classrooms, maxSeconds) {
+  var ss = SpreadsheetApp.getActive();
+  for (var waited = 0; waited < maxSeconds; waited += 2) {
+    var loading = classrooms.some(function (c) {
+      var sh = ss.getSheetByName(importTabName_(c.name));
+      if (!sh) return false;
+      return sh.getRange(2, 1, 1, IMPORT_URL_COL - 1).getDisplayValues()[0]
+        .some(function (v) { return /^loading/i.test(v); });
+    });
+    if (!loading) return;
+    Utilities.sleep(2000);
+  }
 }
 
 function ensureSheet_(ss, name, initialRows) {
@@ -290,7 +351,8 @@ function doGet() {
       '<h2>Not authorized</h2>' +
       '<p>Your account is not on the Staff list of any classroom. ' +
       'Ask your classroom teacher or the tracker administrator to add your school email. ' +
-      'Changes can take up to 5 minutes to apply.</p></div>'
+      'New staff can take up to about 30 minutes to be recognized, or ask the administrator ' +
+      'to run "Check classroom Sheets" to update right away.</p></div>'
     );
   } else {
     output = HtmlService.createTemplateFromFile('Index').evaluate();
@@ -392,58 +454,75 @@ function readClassroomList_() {
     .filter(function (c) { return c.name && c.url; });
 }
 
-function openClassroomSheet_(name) {
-  var entry = readClassroomList_().filter(function (c) { return sameText_(c.name, name); })[0];
-  if (!entry) throw new Error('"' + name + '" is not on the Classrooms tab.');
-  try {
-    return { name: entry.name, ss: SpreadsheetApp.openByUrl(entry.url) };
-  } catch (e) {
-    throw new Error('Could not open the Sheet for ' + entry.name + '. Check the link on the ' +
-      'Classrooms tab and that the classroom Sheet is shared with the central Sheet\'s owner.');
+/**
+ * Reads one block (e.g. the Staff columns) of a classroom's Import tab.
+ * Returns { rows: [[...]], error: '' }. rows excludes the imported header row.
+ */
+function readImportBlock_(sheet, block) {
+  var last = sheet.getLastRow();
+  if (last < 2) return { rows: [], error: 'not imported yet' };
+  var values = sheet.getRange(2, block.col, last - 1, block.headers.length).getDisplayValues();
+  var first = String(values[0][0]).trim();
+  if (/^loading/i.test(first)) return { rows: [], error: 'loading' };
+  if (/^#/.test(first)) return { rows: [], error: first };
+  var header = values[0].map(function (v) { return String(v).trim().toLowerCase(); });
+  var expected = block.headers.map(function (h) { return h.toLowerCase(); });
+  var rows = values.slice(1).filter(function (r) { return r.join('').trim(); });
+  if (header.join('|') !== expected.join('|')) {
+    return { rows: rows, error: '', warning: 'The ' + block.tab + ' tab\'s header row should be: ' +
+      block.headers.join(' | ') };
   }
+  return { rows: rows, error: '' };
 }
 
 /**
- * Reads a classroom Sheet:
+ * Reads a classroom from its Import tab:
  * { name, students: [{ name, cohort }], staffNames, staffEmails,
  *   schedule: { 1: [{ start, end, cohorts, location }], ... 5: [...] }, problems: [] }
+ * Throws a readable error if the classroom isn't connected yet.
  */
 function loadClassroom_(name) {
-  var opened = openClassroomSheet_(name);
-  var ss = opened.ss;
-  var out = { name: opened.name, students: [], staffNames: [], staffEmails: [], schedule: {}, problems: [] };
+  var entry = readClassroomList_().filter(function (c) { return sameText_(c.name, name); })[0];
+  if (!entry) throw new Error('"' + name + '" is not on the Classrooms tab.');
+  var tabName = importTabName_(entry.name);
+  waitForImports_([entry], 10);
+  var sheet = SpreadsheetApp.getActive().getSheetByName(tabName);
+  if (!sheet) throw new Error('Its "' + tabName + '" tab is missing. Run Behavior Tracker > Check classroom Sheets.');
 
-  var st = ss.getSheetByName(CLASS_TABS.STUDENTS);
-  if (!st) out.problems.push('No "' + CLASS_TABS.STUDENTS + '" tab.');
-  else if (st.getLastRow() > 1) {
-    st.getRange(2, 1, st.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
-      var n = r[0].trim();
-      if (n) out.students.push({ name: n, cohort: r[1].trim() });
-    });
+  var out = { name: entry.name, students: [], staffNames: [], staffEmails: [], schedule: {}, problems: [] };
+  var results = IMPORT_BLOCKS.map(function (b) { return readImportBlock_(sheet, b); });
+
+  if (results.every(function (r) { return r.error === 'loading'; })) {
+    throw new Error('Its classroom data is still loading. Try again in a moment.');
   }
-
-  var sf = ss.getSheetByName(CLASS_TABS.STAFF);
-  if (!sf) out.problems.push('No "' + CLASS_TABS.STAFF + '" tab.');
-  else if (sf.getLastRow() > 1) {
-    sf.getRange(2, 1, sf.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
-      var n = r[0].trim(), email = r[1].trim().toLowerCase();
-      if (n) out.staffNames.push(n);
-      if (email) out.staffEmails.push(email);
-    });
+  if (results.every(function (r) { return r.error; })) {
+    throw new Error('Not connected yet. Open the "' + tabName + '" tab, click cell A2 and choose ' +
+      '"Allow access". If there is no Allow access button, check the link on the Classrooms tab ' +
+      'and that the classroom Sheet is shared with you.');
   }
+  results.forEach(function (r, i) {
+    if (r.error) out.problems.push('Could not read the ' + IMPORT_BLOCKS[i].tab + ' tab (' + r.error +
+      '). Check the tab exists in the classroom Sheet with exactly that name.');
+    if (r.warning) out.problems.push(r.warning);
+  });
 
+  results[0].rows.forEach(function (r) {
+    var n = r[0].trim();
+    if (n) out.students.push({ name: n, cohort: r[1].trim() });
+  });
+  results[1].rows.forEach(function (r) {
+    var n = r[0].trim(), email = r[1].trim().toLowerCase();
+    if (n) out.staffNames.push(n);
+    if (email) out.staffEmails.push(email);
+  });
   WEEKDAYS.forEach(function (day, i) {
     var blocks = [];
-    var sh = ss.getSheetByName(day);
-    if (!sh) { out.problems.push('No "' + day + '" tab.'); }
-    else if (sh.getLastRow() > 1) {
-      sh.getRange(2, 1, sh.getLastRow() - 1, DAY_HEADERS.length).getDisplayValues().forEach(function (r, j) {
-        if (!r.join('').trim()) return;
-        var block = parseBlock_(r);
-        if (block) blocks.push(block);
-        else out.problems.push(day + ' row ' + (j + 2) + ': start/end time not understood or end is not after start.');
-      });
-    }
+    results[i + 2].rows.forEach(function (r, j) {
+      var block = parseBlock_(r);
+      if (block) blocks.push(block);
+      else out.problems.push(day + ': a row with times "' + r[0] + '" – "' + r[1] +
+        '" was skipped (time not understood, or End is not after Start).');
+    });
     blocks.sort(function (a, b) { return a.start - b.start; });
     out.schedule[i + 1] = blocks;
   });
@@ -496,32 +575,26 @@ function parseClock_(text) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Built from every classroom Sheet's Staff tab:
+ * Built from every classroom's Import tab (Staff columns):
  *   { byEmail: { email: [classroom names] }, names: [every staff name] }
- * Cached for a few minutes so the app stays fast; holds no student information.
  */
 function getStaffIndex_() {
-  var cache = CacheService.getScriptCache();
-  var hit = cache.get(STAFF_CACHE_KEY);
-  if (hit) return JSON.parse(hit);
-
+  var ss = SpreadsheetApp.getActive();
+  var staffBlock = IMPORT_BLOCKS[1];
   var index = { byEmail: {}, names: [] };
-  readClassroomList_().forEach(function (c) {
-    try {
-      var sheet = SpreadsheetApp.openByUrl(c.url).getSheetByName(CLASS_TABS.STAFF);
-      if (!sheet || sheet.getLastRow() < 2) return;
-      sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getDisplayValues().forEach(function (r) {
-        var name = r[0].trim(), email = r[1].trim().toLowerCase();
-        if (name && !containsText_(index.names, name)) index.names.push(name);
-        if (!email) return;
-        var rooms = index.byEmail[email] = index.byEmail[email] || [];
-        if (!containsText_(rooms, c.name)) rooms.push(c.name);
-      });
-    } catch (e) {
-      // An unreadable classroom Sheet grants no access. "Check classroom Sheets" reports it.
-    }
+  var classrooms = readClassroomList_();
+  waitForImports_(classrooms, 10); // an import that is refreshing shows "Loading…" briefly
+  classrooms.forEach(function (c) {
+    var sheet = ss.getSheetByName(importTabName_(c.name));
+    if (!sheet) return; // not connected: grants no access
+    readImportBlock_(sheet, staffBlock).rows.forEach(function (r) {
+      var name = r[0].trim(), email = r[1].trim().toLowerCase();
+      if (name && !containsText_(index.names, name)) index.names.push(name);
+      if (!email) return;
+      var rooms = index.byEmail[email] = index.byEmail[email] || [];
+      if (!containsText_(rooms, c.name)) rooms.push(c.name);
+    });
   });
-  cache.put(STAFF_CACHE_KEY, JSON.stringify(index), STAFF_CACHE_SECONDS);
   return index;
 }
 

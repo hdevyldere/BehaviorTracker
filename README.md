@@ -20,8 +20,8 @@ Classroom Sheet (Room 7) ─┘                       (one link)                
 
 | Sheet | Who edits it | Tabs |
 |---|---|---|
-| **Central Sheet**, one per school. Holds the code. | School administrator | `Events`, `Classrooms`, `Lists`, `Settings`, `Deletion Log` |
-| **Classroom Sheet**, one per classroom. Created from the central Sheet's menu. | Classroom teacher | `Students`, `Staff`, `Monday` … `Friday` |
+| **Central Sheet**, one per school. Holds the code. | School administrator | `Events`, `Classrooms`, `Lists`, `School Staff`, `Settings`, `Deletion Log`, plus a hidden `Import: <classroom>` tab per classroom |
+| **Classroom Sheet**, one per classroom. A copy of your classroom template. | Classroom teacher | `Students`, `Staff`, `Monday` … `Friday` |
 
 ### Classroom Sheet tabs
 
@@ -41,7 +41,7 @@ Classroom Sheet (Room 7) ─┘                       (one link)                
 
 - Everyone listed can log events for this classroom.
 - Their names appear first under **Adults present**.
-- Adding or removing someone takes effect within 5 minutes.
+- Changes reach the app when Google refreshes the import, which can take up to about 30 minutes. To apply them right away, an administrator runs **Behavior Tracker → Check classroom Sheets**.
 
 **Monday – Friday:** one tab per day, one row per block of time.
 
@@ -53,7 +53,7 @@ Classroom Sheet (Room 7) ─┘                       (one link)                
 
 - **Start / End:** e.g. `8:00 AM`, `1:15 PM` or `13:15`. A block runs up to, but not including, its End time.
 - **Cohort:** a cohort name from the Students tab. For several cohorts, separate them with commas (`A, B`). For everyone, type `All`. Leave it blank to show all students.
-- **Location:** optional. It becomes the selected location in the app during that block. Picking from the dropdown keeps names consistent, but you can type a new one.
+- **Location:** optional. It becomes the selected location in the app during that block. Use the same names as the `Locations` list on the central Sheet's `Lists` tab where you can.
 
 ### Central Sheet tabs
 
@@ -61,6 +61,7 @@ Classroom Sheet (Room 7) ─┘                       (one link)                
 |---|---|
 | `Events` | Every submitted event from every classroom |
 | `Classrooms` | Classroom name and classroom Sheet link. Filled in by **Add a classroom…** |
+| `Import: <classroom>` | One per classroom, hidden once working. `IMPORTRANGE` formulas copy in that classroom Sheet's tabs. Don't edit these; edit the classroom Sheet. |
 | `Lists` | Behavior buttons (column A), location choices (column B) and family relations for Adults present (column C), shared by all classrooms. Behaviors added in the app appear here automatically. |
 | `School Staff` | Names of staff who aren't on any classroom's Staff tab, e.g. principal, counselor, nurse. They appear under "Other school staff". Staff from classroom Sheets are included automatically. |
 | `Settings` | School name, and how many days to keep records |
@@ -118,28 +119,38 @@ Use a **school** Google account. Ideally it's an administrator or a shared role 
    - Click **+ → HTML**, name it `Index` (exactly), and paste in [`src/Index.html`](src/Index.html).
    - Click **Project Settings** (⚙️), tick **Show "appsscript.json" manifest file in editor**, then replace that file's contents with [`src/appsscript.json`](src/appsscript.json). If your school isn't in US Eastern time, change `"timeZone"` (e.g. `America/Chicago`).
    - Click **Save**.
-3. Reload the Sheet. Choose **Behavior Tracker → Set up tabs** and approve the permissions. Google will say the script can "see, edit, create and delete your spreadsheets". The script needs this so it can create classroom Sheets and read them. It only opens the Sheets listed on the `Classrooms` tab.
+3. Reload the Sheet. Choose **Behavior Tracker → Set up tabs** and approve the permissions. The script asks only for access to **this one spreadsheet**, not your other Sheets or Drive. It also asks for your email address (to check who's allowed), the custom menu, and the nightly deletion schedule. See the FERPA notes for details.
 4. Edit `Lists` and `Settings`, and add non-classroom staff to `School Staff`.
 
-### 2. Add each classroom
-1. Choose **Behavior Tracker → Add a classroom…** and type its name, e.g. `Room 5`. This creates a classroom Sheet in your Drive and lists it on the `Classrooms` tab.
-2. Open the new Sheet from the link on the `Classrooms` tab, and **share it with the classroom teacher as an Editor**.
-3. The teacher fills in Students, Staff and the Monday–Friday tabs.
-4. When the classrooms are filled in, choose **Behavior Tracker → Check classroom Sheets**. It reports anything it can't read, such as a time it doesn't understand, a cohort with no students, or a Sheet it can't open.
+### 2. Make a classroom template (once)
+Create a new blank Google Sheet called e.g. `Classroom template` with these seven tabs. The tab names and header rows must match exactly:
 
-> Already have a classroom Sheet made some other way? Add its name and link to the `Classrooms` tab by hand. It needs the same tabs and columns, and it must be shared with the central Sheet's owner.
+| Tab name | Row 1 (headers) |
+|---|---|
+| `Students` | `Student Name` · `Cohort` |
+| `Staff` | `Name` · `Email` |
+| `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday` | `Start` · `End` · `Cohort` · `Location` (each tab) |
 
-### 3. Publish the web app
+Tip: set up the Monday tab, then right-click its tab name and choose **Duplicate** four times and rename the copies.
+
+### 3. Add each classroom
+1. Open the template and choose **File → Make a copy**. Name it e.g. `Behavior Tracker – Room 5`, and **share it with the classroom teacher as an Editor**. You keep access as the owner, which the import needs.
+2. In the central Sheet, choose **Behavior Tracker → Add a classroom…**. Enter the classroom name, then paste the classroom Sheet's link.
+3. You'll be taken to the new `Import: Room 5` tab. **Click cell A2, which shows `#REF!`, and choose "Allow access".** This one-time step lets the central Sheet read that one classroom Sheet.
+4. The teacher fills in Students, Staff and the Monday–Friday tabs.
+5. Choose **Behavior Tracker → Check classroom Sheets**. It refreshes every classroom's import, hides the Import tabs that work, and reports anything it can't read, such as a time it doesn't understand, a cohort with no students, or a classroom still waiting for "Allow access".
+
+### 4. Publish the web app
 1. In Apps Script, choose **Deploy → New deployment → Web app**, then set:
    - **Execute as:** *Me*
    - **Who has access:** *Anyone within [your school domain]*
 2. Click **Deploy** and copy the **Web app URL**. Every classroom in the school uses this one link.
 3. While testing, **Deploy → Test deployments** gives a `/dev` link that always runs your latest saved code. Only people with edit access to the script can open it.
 
-### 4. Turn on automatic deletion
+### 5. Turn on automatic deletion
 First set `Delete records after (days)` on the `Settings` tab to match your district's records-retention rules (see the FERPA notes). Then choose **Behavior Tracker → Turn on automatic deletion**.
 
-### 5. Set up classroom devices
+### 6. Set up classroom devices
 1. Sign in to the browser with a school account that's listed on that classroom's Staff tab.
 2. Open the web app URL and bookmark it, or use **Share → Add to Home Screen** on iPhone/iPad.
 3. Make sure the device has a screen lock.
@@ -155,8 +166,10 @@ First set `Delete records after (days)` on the `Settings` tab to match your dist
 | Problem | Fix |
 |---|---|
 | No **Behavior Tracker** menu after reloading the Sheet | Make sure no `function myFunction() {` wrapper is left around the code. You can also run any menu item from the Apps Script editor: choose `setup`, `enableAutoDelete`, etc. in the function dropdown and click **Run**. If you're signed in to several Google accounts, try a window with only your school account. |
-| "Not authorized" | The signed-in email isn't on any classroom's Staff tab, or was added less than 5 minutes ago. Run **Check classroom Sheets** to refresh straight away. |
-| "Could not open the Sheet for …" | The link on the `Classrooms` tab is wrong, or the classroom Sheet isn't shared with the central Sheet's owner. |
+| "Not authorized" | The signed-in email isn't on any classroom's Staff tab, or was added recently and the import hasn't refreshed yet. Run **Check classroom Sheets** to refresh straight away. |
+| "Not connected yet" / `#REF!` on an Import tab | Open that `Import:` tab, click cell A2 and choose **Allow access**. If no Allow access button appears, the link on the `Classrooms` tab is wrong, or the classroom Sheet isn't shared with you. |
+| "Could not read the Friday tab" (or another tab) | That tab is missing or misnamed in the classroom Sheet. Tab names must match exactly. |
+| A classroom's Import tab is visible again | Check classroom Sheets found a problem with it. The report says what. |
 | Wrong or missing students | Check the cohort names match between Students and that day's tab, and that the times are right. **Check classroom Sheets** lists problems. Sheet changes appear after reloading the app. |
 | No cohort shown on weekends or outside school hours | That's expected. All students are shown when nothing is scheduled. |
 
