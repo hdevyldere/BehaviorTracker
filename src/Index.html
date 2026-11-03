@@ -45,6 +45,8 @@
       border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: .92rem;
     }
     .pill-select { appearance: auto; max-width: 220px; }
+    .time-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .step-btn { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
     .pill.custom { background: var(--accent-soft); border-color: var(--accent); }
     .pill svg { width: 16px; height: 16px; flex: none; }
 
@@ -157,12 +159,17 @@
     </div>
     <div class="controls" id="controls" hidden>
       <select id="classroom" class="pill-select" aria-label="Classroom" hidden></select>
+      <div class="time-group" role="group" aria-label="Event time">
+      <button id="minus5" class="pill step-btn" type="button" aria-label="Five minutes earlier">−5 min</button>
+      <button id="minus1" class="pill step-btn" type="button" aria-label="One minute earlier">−1 min</button>
       <button id="timeBtn" class="pill" type="button" aria-label="Change event date and time">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
         </svg>
         <span id="timeLabel">Now</span>
       </button>
+      <button id="timeReset" class="pill step-btn" type="button" aria-label="Back to now" hidden>↺ Now</button>
+      </div>
     </div>
   </header>
 
@@ -360,12 +367,14 @@
     // Time button
     var label = 'Now';
     if (state.when) {
-      label = eventDate().toLocaleString([], {
-        weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
-      });
+      var ev = eventDate();
+      label = dateStr(ev) === dateStr(new Date())
+        ? ev.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : ev.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     }
     $('timeLabel').textContent = label;
     $('timeBtn').classList.toggle('custom', !!state.when);
+    $('timeReset').hidden = !state.when;
 
     // ----- 1. Students -----
     var everyone = room().students.map(function (s) { return s.name; });
@@ -555,6 +564,18 @@
   $('addInput').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); confirmAdd(); }
   });
+
+  // −5 / −1 min: step the event time back from "now" (or from the time already chosen).
+  function stepBack(minutes) {
+    var d = eventDate();
+    d.setSeconds(0, 0);
+    d = new Date(d.getTime() - minutes * 60 * 1000);
+    state.when = { date: dateStr(d), time: timeStr(d) };
+    render();
+  }
+  $('minus5').addEventListener('click', function () { stepBack(5); });
+  $('minus1').addEventListener('click', function () { stepBack(1); });
+  $('timeReset').addEventListener('click', function () { state.when = null; render(); });
 
   $('timeBtn').addEventListener('click', function () {
     var d = eventDate();

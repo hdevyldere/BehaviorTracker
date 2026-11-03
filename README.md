@@ -84,6 +84,7 @@ On a laptop or iPad in landscape, the four steps run left to right. An iPad in p
 
 The top bar has:
 - **🕒 Now.** The event time defaults to the moment you save. Tap it to pick another date and time, and the cohort and location switch to that time's schedule.
+- **−5 min / −1 min.** Each tap moves the event time back from now, and you can tap them repeatedly (e.g. −5, −5, −1 = 11 minutes ago). The adjusted time is shown next to the buttons and is what gets recorded. **↺ Now** goes back to the current time.
 - **A classroom picker**, shown only to staff listed in more than one classroom.
 
 The bottom bar has **Notes**, which opens a box for typing details, and **Save event**. The save button says what's still missing (a student and at least one behavior). After saving, everything clears and goes back to "Now".
