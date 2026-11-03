@@ -76,7 +76,7 @@ Use a **school** Google account. Ideally it's an administrator or a shared role 
 
 1. **Create the Sheet.** In Google Drive, ideally in a Shared Drive that only administrators can access, create a new blank Google Sheet. Name it, e.g., `Behavior Tracker – Lincoln Elementary`.
 2. **Add the code.** In the Sheet, go to **Extensions → Apps Script**.
-   - Replace everything in `Code.gs` with the contents of [`src/Code.gs`](src/Code.gs).
+   - In `Code.gs`, select all of the starter code (Ctrl+A / ⌘+A) and delete it, **including the `function myFunction() { }` lines**. Then paste in the contents of [`src/Code.gs`](src/Code.gs). If the pasted code ends up inside `myFunction`, the Behavior Tracker menu won't appear.
    - Click **+ → HTML**, name it `Index` (exactly), and paste in [`src/Index.html`](src/Index.html).
    - Click **Project Settings** (gear icon) and tick **Show "appsscript.json" manifest file in editor**. Go back to the editor and replace that file's contents with [`src/appsscript.json`](src/appsscript.json). If your school isn't in US Eastern time, change `"timeZone"` (e.g. `America/Chicago`, `America/Denver`, `America/Los_Angeles`).
    - Click **Save**.
