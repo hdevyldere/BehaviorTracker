@@ -116,6 +116,9 @@
       body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
       .flow { flex: 1; min-height: 0; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); }
       .chips { flex: 1; min-height: 0; }
+      /* Location boxes take only the space they need, so the transition buttons sit right below them. */
+      #locationChips { flex: none; overflow: visible; }
+      #stepLocation { overflow-y: auto; }
       .actions { position: static; justify-content: flex-end; }
       .btn.primary { flex: 0 1 320px; }
     }
