@@ -74,6 +74,23 @@
       flex-basis: 100%; color: var(--muted); font-size: .8rem; font-weight: 600;
       text-transform: uppercase; letter-spacing: .04em; margin-top: 6px;
     }
+    .transition { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; flex: none; }
+    .trans-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+    .trans-modes button {
+      flex: 1 1 140px; min-width: 0;
+      min-height: 44px; padding: 6px 8px; border-radius: 10px; font-size: .88rem; line-height: 1.2;
+      border: 1px solid var(--border); background: var(--card); color: var(--accent); font-weight: 600;
+    }
+    .trans-modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .chips.picking { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 10px; }
+    .trans-tags { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .trans-tags:empty { display: none; }
+    .tag {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+      min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 0; text-align: left;
+      background: var(--accent-soft); font-weight: 600; font-size: .9rem;
+    }
+    .tag .x { color: var(--muted); font-weight: 400; }
     .linkish {
       background: none; border: 0; padding: 8px 0; color: var(--accent); font-size: .9rem; text-align: left;
     }
@@ -102,7 +119,7 @@
     }
     /* ---------- Wide iPad landscape / laptop: four columns left to right ---------- */
     @media (min-width: 1000px) {
-      .flow { grid-template-columns: 1fr 1.15fr 1fr .85fr; grid-auto-rows: auto; align-items: stretch; }
+      .flow { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .95fr); grid-auto-rows: auto; align-items: stretch; }
     }
 
     /* ---------- Toast and dialogs ---------- */
@@ -175,6 +192,13 @@
       <h2 id="hLocation"><span class="num">4</span> Location</h2>
       <div class="hint" id="locationHint"></div>
       <div class="chips" id="locationChips" role="group" aria-labelledby="hLocation"></div>
+      <div class="transition">
+        <div class="trans-modes">
+          <button type="button" id="pickFrom" aria-pressed="false">Transitioning from</button>
+          <button type="button" id="pickTo" aria-pressed="false">Transitioning to</button>
+        </div>
+        <div class="trans-tags" id="transTags"></div>
+      </div>
     </section>
   </main>
 
@@ -240,6 +264,8 @@
       student: '', behaviors: [], adults: [], notes: '',
       when: null,              // null = "now"; otherwise { date: 'YYYY-MM-DD', time: 'HH:MM' }
       location: '', locationTouched: false, showAll: false,
+      from: '', to: '',
+      picking: '',             // '', 'from' or 'to': the next location tap sets that transition
       ci: state ? state.ci : 0 // index of the selected classroom
     };
   }
@@ -426,24 +452,54 @@
       });
     }));
 
-    // ----- 4. Location: follows the schedule unless someone taps a different one -----
+    // ----- 4. Location: follows the schedule unless someone taps a different one.
+    // After tapping "Transitioning from/to", the next location tap sets that instead.
     if (!state.locationTouched) state.location = (block && block.location) || '';
-    var locations = config.locations.slice();
-    Object.keys(room().schedule).forEach(function (d) {
-      room().schedule[d].forEach(function (b) { addUnique(locations, b.location); });
-    });
+    var locations = allLocations();
     addUnique(locations, state.location);
     var lc = $('locationChips');
     lc.innerHTML = '';
+    lc.classList.toggle('picking', !!state.picking);
     locations.forEach(function (name) {
       lc.appendChild(chip(name, same(name, state.location), function () {
-        state.location = same(name, state.location) ? '' : name;
-        state.locationTouched = true;
+        if (state.picking) {
+          state[state.picking] = name;
+          state.picking = '';
+        } else {
+          state.location = same(name, state.location) ? '' : name;
+          state.locationTouched = true;
+        }
         render();
       }));
     });
+
+    $('pickFrom').setAttribute('aria-pressed', state.picking === 'from' ? 'true' : 'false');
+    $('pickTo').setAttribute('aria-pressed', state.picking === 'to' ? 'true' : 'false');
+    var tags = $('transTags');
+    tags.innerHTML = '';
+    [['from', 'Transitioning from '], ['to', 'Transitioning to ']].forEach(function (pair) {
+      var value = state[pair[0]];
+      if (!value) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tag';
+      b.setAttribute('aria-label', 'Remove: ' + pair[1] + value);
+      var label = document.createElement('span');
+      label.textContent = pair[1] + value;
+      var x = document.createElement('span');
+      x.className = 'x';
+      x.setAttribute('aria-hidden', 'true');
+      x.textContent = '✕';
+      b.appendChild(label);
+      b.appendChild(x);
+      b.addEventListener('click', function () { state[pair[0]] = ''; render(); });
+      tags.appendChild(b);
+    });
+
     $('locationHint').textContent =
-      state.location && !state.locationTouched ? 'From the schedule · tap to change'
+      state.picking === 'from' ? 'Tap the place they were coming from'
+      : state.picking === 'to' ? 'Tap the place they were going to'
+      : state.location && !state.locationTouched ? 'From the schedule · tap to change'
       : state.location ? 'Tap to change'
       : 'Optional';
 
@@ -451,7 +507,7 @@
     $('stepStudent').classList.toggle('done', !!state.student);
     $('stepBehavior').classList.toggle('done', state.behaviors.length > 0);
     $('stepAdults').classList.toggle('done', state.adults.length > 0);
-    $('stepLocation').classList.toggle('done', !!state.location);
+    $('stepLocation').classList.toggle('done', !!(state.location || state.from || state.to));
     $('notesBtn').textContent = state.notes ? 'Notes ✓' : 'Notes';
     $('notesBtn').classList.toggle('has-notes', !!state.notes);
 
@@ -461,6 +517,21 @@
     $('submitBtn').disabled = !!missing || saving;
     $('submitBtn').textContent = saving ? 'Saving…' : (missing || 'Save event');
   }
+
+  function allLocations() {
+    var list = config.locations.slice();
+    Object.keys(room().schedule).forEach(function (d) {
+      room().schedule[d].forEach(function (b) { addUnique(list, b.location); });
+    });
+    return list;
+  }
+  /* ---------- transition buttons: arm, then tap a location ---------- */
+  function armPick(which) {
+    state.picking = state.picking === which ? '' : which;
+    render();
+  }
+  $('pickFrom').addEventListener('click', function () { armPick('from'); });
+  $('pickTo').addEventListener('click', function () { armPick('to'); });
 
   /* ---------- dialogs ---------- */
   var addCallback = null;
@@ -555,6 +626,8 @@
       behaviors: state.behaviors.slice(),
       adults: state.adults.slice(),
       location: state.location,
+      from: state.from,
+      to: state.to,
       notes: state.notes
     };
     google.script.run

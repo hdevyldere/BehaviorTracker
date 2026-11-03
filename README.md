@@ -79,6 +79,8 @@ On a laptop or iPad in landscape, the four steps run left to right. An iPad in p
 
    **+ Add adult** covers anyone else, such as a bus driver or substitute.
 4. **Location.** Selected automatically from the schedule. Tap a different location to change it, or tap the selected one to clear it. Location isn't required to save.
+   - **Transitions:** if the behavior happened while the student was moving between places, tap **Transitioning from** and then the place they were leaving. Or tap **Transitioning to** and then where they were headed. You can use one or both. Each choice appears as a small box, e.g. "Transitioning from Gym ✕". Tap the box to remove it.
+   - Example: a behavior in the hallway on the way from class to the bathroom is recorded as Location *Hallway*, Transitioning from *Classroom*, Transitioning to *Restroom*.
 
 The top bar has:
 - **🕒 Now.** The event time defaults to the moment you save. Tap it to pick another date and time, and the cohort and location switch to that time's schedule.
@@ -100,6 +102,8 @@ The bottom bar has **Notes**, which opens a box for typing details, and **Save e
 | Behaviors | staff (one or more, separated by `; `) |
 | Adults Present | staff (optional, separated by `; `) |
 | Location | from the schedule, or picked by staff (optional) |
+| Transition From | staff (optional) |
+| Transition To | staff (optional) |
 | Notes | staff (optional, up to 2,000 characters) |
 
 ## Setup (once per school)

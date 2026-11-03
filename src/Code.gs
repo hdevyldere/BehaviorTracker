@@ -34,7 +34,8 @@ var WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']; // day 
 
 var EVENT_HEADERS = [
   'Record ID', 'Entered At', 'Entered By', 'Classroom', 'Event Time',
-  'Student Name', 'Cohort', 'Behaviors', 'Adults Present', 'Location', 'Notes'
+  'Student Name', 'Cohort', 'Behaviors', 'Adults Present', 'Location',
+  'Transition From', 'Transition To', 'Notes'
 ];
 var COL_ENTERED_AT = 2; // 1-based column number of "Entered At"
 var DAY_HEADERS = ['Start', 'End', 'Cohort', 'Location'];
@@ -133,7 +134,7 @@ function setup() {
   var events = ss.getSheetByName(SHEETS.EVENTS);
   events.getRange('B:B').setNumberFormat('yyyy-mm-dd h:mm am/pm');
   events.getRange('E:E').setNumberFormat('yyyy-mm-dd h:mm am/pm');
-  events.getRange('K:K').setWrap(true);
+  events.getRange('M:M').setWrap(true);
 
   notify_(
     'Setup complete.\n\n' + (notes.length ? notes.join('\n') + '\n\n' : '') +
@@ -346,6 +347,8 @@ function submitEvent(input) {
       safeCell_(behaviors.join(LIST_SEPARATOR)),
       safeCell_(record.adults.join(LIST_SEPARATOR)),
       safeCell_(record.location),
+      safeCell_(record.from),
+      safeCell_(record.to),
       safeCell_(record.notes)
     ]);
     SpreadsheetApp.flush();
@@ -564,6 +567,8 @@ function validateEvent_(input, user) {
     behaviors: cleanList_(input.behaviors),
     adults: cleanList_(input.adults),
     location: clean_(input.location, LIMITS.name),
+    from: clean_(input.from, LIMITS.name),
+    to: clean_(input.to, LIMITS.name),
     notes: clean_(input.notes, LIMITS.notes, true),
     eventTime: parseEventTime_(input.when),
     cohort: ''
