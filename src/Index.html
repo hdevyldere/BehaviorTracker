@@ -5,21 +5,29 @@
   <meta charset="utf-8">
   <style>
     :root {
-      /* Apricot palette */
-      --bg: #fff8f1; --card: #fff; --text: #2b1d14; --muted: #7a5a45; --border: #f0d8c4;
-      --chip: #fdebdc; --chip-text: #3a2618;
-      --accent: #b4541a; --accent-soft: #fde4d0; --accent-text: #fff;
-      --brand-1: #f7b27a; --brand-2: #e8803f; --leaf: #6f9a4a;
-      --ok-bg: #2f6b3f; --ok-text: #fff; --err-bg: #9b1c1c; --err-text: #fff; --err-fg: #9b1c1c;
+      /* Apricot palette, sampled from a photo of the fruit:
+         gold = cut flesh (what's chosen), blush = skin (frame, time, steps),
+         guide = leaf green (hints, links, transitions), cream background, pit-brown text. */
+      --bg: #fff8ef; --card: #fffdf9; --text: #3a2214; --muted: #7a543c; --border: #f3d9bf;
+      --chip: #ffead2; --chip-text: #3a2214;
+      --accent: #f7962c; --accent-soft: #ffe2bd; --accent-text: #2e1503;
+      --blush: #b23f2c; --blush-fill: #f68c72; --blush-soft: #fde0d6; --blush-fill-text: #2e1503;
+      --guide: #4c6118; --guide-soft: #e6ecd0; --guide-text: #fff;
+      --brand-1: #fabb44; --brand-2: #f7962c; --leaf: #5e7326;
+      --header-1: #fff1e0; --header-2: #ffd5c4; --title: #9a3322;
+      --ok-bg: #4c6118; --ok-text: #fff; --err-bg: #9b1c1c; --err-text: #fff; --err-fg: #9b1c1c;
       --shadow: 0 1px 3px rgba(120, 60, 20, .08);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #1a1310; --card: #251b15; --text: #f7eee7; --muted: #c7ae9c; --border: #45342a;
-        --chip: #33261d; --chip-text: #f7eee7;
-        --accent: #f5a66e; --accent-soft: #4a2d1b; --accent-text: #2a1408;
-        --brand-1: #f7b27a; --brand-2: #e8803f; --leaf: #8fbf66;
-        --ok-bg: #2c7a4f; --ok-text: #fff; --err-bg: #a83232; --err-text: #fff; --err-fg: #ffb4b4;
+        --bg: #1f1510; --card: #2b1e16; --text: #fff3e6; --muted: #d6b79e; --border: #4d3626;
+        --chip: #3d2b1f; --chip-text: #fff3e6;
+        --accent: #fab044; --accent-soft: #4a3218; --accent-text: #2b1404;
+        --blush: #ff9e86; --blush-fill: #f68c72; --blush-soft: #4d2620; --blush-fill-text: #2e1503;
+        --guide: #b4cc66; --guide-soft: #323a1c; --guide-text: #2b1e16;
+        --brand-1: #fabb44; --brand-2: #f7962c; --leaf: #8fbf66;
+        --header-1: #2e1d14; --header-2: #43231b; --title: #ffb59e;
+        --ok-bg: #4c6118; --ok-text: #fff; --err-bg: #a83232; --err-text: #fff; --err-fg: #ffb4b4;
         --shadow: none;
       }
     }
@@ -37,13 +45,14 @@
     /* ---------- Top bar ---------- */
     .top {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-      padding: 10px 16px; background: var(--card); border-bottom: 3px solid var(--brand-1);
+      padding: 10px 16px; border-bottom: 4px solid var(--accent);
+      background: linear-gradient(100deg, var(--header-1), var(--header-2));
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .logo { width: 34px; height: 34px; flex: none; }
     .brand-text { min-width: 0; }
     .brand { flex: 1 1 auto; min-width: 0; }
-    .brand strong { display: block; font-size: 1.15rem; letter-spacing: .01em; color: var(--accent); }
+    .brand strong { display: block; font-size: 1.15rem; letter-spacing: .01em; color: var(--title); }
     .brand span { display: block; color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill, .pill-select {
@@ -90,7 +99,7 @@
       border: 1px solid var(--border); background: var(--card); color: var(--accent); font-weight: 600;
     }
     .trans-modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-    .chips.picking { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 10px; }
+    .chips.picking { outline: 2px dashed var(--guide); outline-offset: 2px; border-radius: 10px; }
     .trans-tags { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
     .trans-tags:empty { display: none; }
     .tag {
@@ -158,6 +167,21 @@
     .dialog-error { color: var(--err-fg); font-size: .9rem; margin-top: 8px; }
     .charcount { text-align: right; color: var(--muted); font-size: .8rem; margin-top: 4px; }
     #loading { padding: 48px 16px; text-align: center; color: var(--muted); }
+
+    /* ---------- Color roles: blush frames time and steps; leaf green guides ---------- */
+    .step .num { background: var(--blush-soft); color: var(--blush); }
+    .step.done .num { background: var(--blush-fill); color: var(--blush-fill-text); }
+    .step-btn, #timeBtn { color: var(--blush); border-color: var(--blush-soft); }
+    .pill.custom { background: var(--blush-soft); border-color: var(--blush); }
+    #notesBtn { color: var(--blush); border-color: var(--blush); }
+    .btn.has-notes { background: var(--blush-soft); }
+    .hint, .group-label, .linkish, .chip.add { color: var(--guide); }
+    .chip.add { border-color: var(--guide); }
+    .trans-modes button { color: var(--guide); border-color: var(--guide); }
+    .trans-modes button[aria-pressed="true"] { background: var(--guide); color: var(--guide-text); border-color: var(--guide); }
+    .tag { background: var(--guide-soft); }
+    /* Keep the Location hint full height when the column is crowded (it scrolls instead). */
+    #stepLocation > * { flex-shrink: 0; }
   </style>
 </head>
 <body>

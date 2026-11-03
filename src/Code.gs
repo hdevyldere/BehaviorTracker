@@ -348,8 +348,8 @@ function doGet() {
   if (!user) {
     output = HtmlService.createHtmlOutput(
       '<div style="font-family:system-ui,sans-serif;max-width:480px;margin:48px auto;padding:24px;' +
-      'background:#fff8f1;color:#2b1d14;border-top:4px solid #f7b27a;border-radius:12px">' +
-      '<div style="color:#b4541a;font-weight:700;font-size:1.2rem">Apricot</div>' +
+      'background:#fff8ef;color:#3a2214;border-top:4px solid #f7962c;border-radius:12px">' +
+      '<div style="color:#9a3322;font-weight:700;font-size:1.2rem">Apricot</div>' +
       '<h2 style="margin:8px 0">Not authorized</h2>' +
       '<p>Your account is not on the Staff list of any classroom. ' +
       'Ask your classroom teacher or the tracker administrator to add your school email. ' +
