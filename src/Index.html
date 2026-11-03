@@ -5,195 +5,592 @@
   <meta charset="utf-8">
   <style>
     :root {
-      --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5d6676;
-      --border: #cfd5df; --accent: #2457c5; --accent-text: #fff;
-      --ok-bg: #e5f4ea; --ok-text: #18603a; --err-bg: #fbe9e9; --err-text: #9b1c1c;
+      --bg: #f4f5f8; --card: #fff; --text: #1d2330; --muted: #5d6676; --border: #d3d8e1;
+      --chip: #eef1f6; --chip-text: #1d2330;
+      --accent: #2457c5; --accent-soft: #dfe8fb; --accent-text: #fff;
+      --ok-bg: #18603a; --ok-text: #fff; --err-bg: #9b1c1c; --err-text: #fff;
+      --shadow: 0 1px 2px rgba(20, 30, 50, .06);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #14171c; --card: #1d2128; --text: #e7eaf0; --muted: #9aa3b2;
-        --border: #3a414d; --accent: #6f9bff; --accent-text: #0d1220;
-        --ok-bg: #173826; --ok-text: #9fe0b8; --err-bg: #431c1c; --err-text: #ffb4b4;
+        --bg: #121418; --card: #1c2027; --text: #e7eaf0; --muted: #9aa3b2; --border: #353c48;
+        --chip: #262b34; --chip-text: #e7eaf0;
+        --accent: #7aa2ff; --accent-soft: #24304a; --accent-text: #0d1220;
+        --ok-bg: #2c7a4f; --ok-text: #fff; --err-bg: #a83232; --err-text: #fff;
+        --shadow: none;
       }
     }
     * { box-sizing: border-box; }
+    html, body { margin: 0; }
     body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
     }
-    main { max-width: 560px; margin: 0 auto; padding: 16px; }
-    header h1 { font-size: 1.35rem; margin: 8px 0 2px; }
-    header p { margin: 0 0 16px; color: var(--muted); font-size: .9rem; }
-    form { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    label { display: block; font-weight: 600; margin: 14px 0 6px; }
-    label:first-child { margin-top: 0; }
-    .opt { font-weight: 400; color: var(--muted); }
-    input, select, textarea {
-      width: 100%; font: inherit; color: var(--text); background: var(--card);
-      border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-height: 48px;
+    button, select, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    [hidden] { display: none !important; }
+
+    /* ---------- Top bar ---------- */
+    .top {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+      padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--border);
     }
-    textarea { min-height: 110px; resize: vertical; }
-    input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-    button {
-      width: 100%; margin-top: 20px; min-height: 52px; border: 0; border-radius: 10px;
-      background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 700; cursor: pointer;
+    .brand { flex: 1 1 auto; min-width: 0; }
+    .brand strong { display: block; font-size: 1.05rem; }
+    .brand span { display: block; color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill, .pill-select {
+      display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px;
+      border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: .92rem;
     }
-    button:disabled { opacity: .55; cursor: default; }
-    .msg { margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; display: none; }
-    .msg.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
-    .msg.err { display: block; background: var(--err-bg); color: var(--err-text); }
-    .count { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 12px; }
-    #loading { text-align: center; color: var(--muted); padding: 40px 0; }
+    .pill-select { appearance: auto; max-width: 200px; }
+    .loc-pill { padding-right: 6px; }
+    .loc-pill select { border: 0; background: transparent; min-height: 30px; max-width: 170px; font-size: .92rem; }
+    .loc-pill:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .pill.custom { background: var(--accent-soft); border-color: var(--accent); }
+    .pill svg { width: 16px; height: 16px; flex: none; }
+
+    /* ---------- Steps ---------- */
+    .flow { padding: 16px; display: grid; gap: 16px; }
+    .step {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0;
+    }
+    .step h2 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+    .num {
+      display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--chip); font-size: .8rem; flex: none;
+    }
+    .step.done .num { background: var(--accent); color: var(--accent-text); }
+    .opt { font-weight: 400; color: var(--muted); font-size: .85rem; }
+    .hint { color: var(--muted); font-size: .85rem; margin: 4px 0 10px; min-height: 1.2em; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; overflow-y: auto; }
+    .chip {
+      min-height: 48px; padding: 10px 14px; border-radius: 10px; border: 1px solid transparent;
+      background: var(--chip); color: var(--chip-text); text-align: left; max-width: 100%;
+    }
+    .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+    .chip[aria-pressed="true"]::before { content: "✓ "; }
+    .chip.add { background: transparent; border: 1px dashed var(--border); color: var(--accent); }
+    .linkish {
+      background: none; border: 0; padding: 8px 0; color: var(--accent); font-size: .9rem; text-align: left;
+    }
+    .empty { color: var(--muted); font-size: .9rem; padding: 6px 0; }
+
+    /* ---------- Bottom bar ---------- */
+    .actions {
+      position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card);
+      border-top: 1px solid var(--border);
+    }
+    .btn {
+      min-height: 52px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); font-weight: 600;
+    }
+    .btn.has-notes { border-color: var(--accent); background: var(--accent-soft); }
+    .btn.primary { flex: 1; background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .btn.primary:disabled { opacity: .5; cursor: default; }
+
+    /* ---------- Tablet / laptop: left-to-right columns ---------- */
+    @media (min-width: 768px) {
+      body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+      .flow { flex: 1; min-height: 0; grid-template-columns: 1fr 1.15fr 1fr; align-items: stretch; }
+      .chips { flex: 1; min-height: 0; }
+      .actions { position: static; justify-content: flex-end; }
+      .btn.primary { flex: 0 1 320px; }
+    }
+
+    /* ---------- Toast and dialogs ---------- */
+    .toast {
+      position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 10;
+      max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 10px; font-weight: 600;
+      box-shadow: 0 4px 16px rgba(0,0,0,.2);
+    }
+    .toast.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .toast.err { background: var(--err-bg); color: var(--err-text); }
+    dialog {
+      border: 0; border-radius: 16px; padding: 20px; width: min(520px, calc(100vw - 32px));
+      background: var(--card); color: var(--text);
+    }
+    dialog::backdrop { background: rgba(10, 15, 25, .45); }
+    dialog h3 { margin: 0 0 12px; }
+    dialog label { display: block; font-weight: 600; margin: 12px 0 6px; }
+    dialog input, dialog textarea {
+      width: 100%; min-height: 48px; padding: 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--card);
+    }
+    dialog textarea { min-height: 200px; resize: vertical; }
+    .dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+    .dialog-actions .spacer { flex: 1; }
+    .dialog-error { color: var(--err-bg); font-size: .9rem; margin-top: 8px; }
+    @media (prefers-color-scheme: dark) { .dialog-error { color: #ffb4b4; } }
+    .charcount { text-align: right; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+    #loading { padding: 48px 16px; text-align: center; color: var(--muted); }
   </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Behavior Tracker</h1>
-    <p id="subtitle">&nbsp;</p>
+  <header class="top">
+    <div class="brand">
+      <strong>Behavior Tracker</strong>
+      <span id="subtitle">&nbsp;</span>
+    </div>
+    <div class="controls" id="controls" hidden>
+      <select id="classroom" class="pill-select" aria-label="Classroom" hidden></select>
+      <button id="timeBtn" class="pill" type="button" aria-label="Change event date and time">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+        </svg>
+        <span id="timeLabel">Now</span>
+      </button>
+      <label class="pill loc-pill">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>
+        </svg>
+        <select id="location" aria-label="Location"></select>
+      </label>
+    </div>
   </header>
 
   <div id="loading">Loading…</div>
-  <div id="message" class="msg" role="status" aria-live="polite"></div>
 
-  <!-- autocomplete="off" keeps the browser from saving student names on this device. -->
-  <form id="form" autocomplete="off" novalidate hidden>
-    <div id="classroomField" hidden>
-      <label for="classroom">Classroom</label>
-      <input id="classroom" name="classroom" maxlength="100" autocomplete="off">
+  <main class="flow" id="flow" hidden>
+    <section class="step" id="stepStudent" aria-labelledby="hStudent">
+      <h2 id="hStudent"><span class="num">1</span> Student</h2>
+      <div class="hint" id="studentHint"></div>
+      <div class="chips" id="studentChips" role="group" aria-labelledby="hStudent"></div>
+      <button class="linkish" id="showAllBtn" type="button" hidden></button>
+    </section>
+
+    <section class="step" id="stepBehavior" aria-labelledby="hBehavior">
+      <h2 id="hBehavior"><span class="num">2</span> Behavior(s)</h2>
+      <div class="hint">Tap all that apply</div>
+      <div class="chips" id="behaviorChips" role="group" aria-labelledby="hBehavior"></div>
+    </section>
+
+    <section class="step" id="stepEffectee" aria-labelledby="hEffectee">
+      <h2 id="hEffectee"><span class="num">3</span> Effectee(s) <span class="opt">optional</span></h2>
+      <div class="hint">Who was affected</div>
+      <div class="chips" id="effecteeChips" role="group" aria-labelledby="hEffectee"></div>
+    </section>
+  </main>
+
+  <footer class="actions" id="actions" hidden>
+    <button class="btn" id="notesBtn" type="button">Notes</button>
+    <button class="btn primary" id="submitBtn" type="button" disabled>Choose a student</button>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Date and time -->
+  <dialog id="timeDialog" aria-labelledby="timeTitle">
+    <h3 id="timeTitle">When did it happen?</h3>
+    <label for="dateInput">Date</label>
+    <input id="dateInput" type="date" autocomplete="off">
+    <label for="timeInput">Time</label>
+    <input id="timeInput" type="time" autocomplete="off">
+    <div class="dialog-error" id="timeError" hidden></div>
+    <div class="dialog-actions">
+      <button class="btn" id="timeNow" type="button">Use current time</button>
+      <span class="spacer"></span>
+      <button class="btn" id="timeCancel" type="button">Cancel</button>
+      <button class="btn primary" id="timeDone" type="button">Done</button>
     </div>
+  </dialog>
 
-    <label for="date">Date</label>
-    <input id="date" name="date" type="date" required>
+  <!-- Notes -->
+  <dialog id="notesDialog" aria-labelledby="notesTitle">
+    <h3 id="notesTitle">Notes</h3>
+    <textarea id="notesInput" maxlength="2000" autocomplete="off" aria-labelledby="notesTitle"
+              placeholder="Brief, objective description of what happened"></textarea>
+    <div class="charcount" id="notesCount">0 / 2000</div>
+    <div class="dialog-actions">
+      <button class="btn" id="notesClear" type="button">Clear</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="notesDone" type="button">Done</button>
+    </div>
+  </dialog>
 
-    <label for="student">Student name</label>
-    <input id="student" name="student" list="students" maxlength="100" required
-           autocomplete="off" autocapitalize="words" spellcheck="false">
-
-    <label for="effectee">Effectee name <span class="opt">(optional)</span></label>
-    <input id="effectee" name="effectee" list="students" maxlength="100"
-           autocomplete="off" autocapitalize="words" spellcheck="false">
-
-    <datalist id="students"></datalist>
-
-    <label for="behavior">Behavior</label>
-    <select id="behavior" name="behavior" required></select>
-
-    <label for="location">Location</label>
-    <select id="location" name="location" required></select>
-
-    <label for="notes">Notes <span class="opt">(optional)</span></label>
-    <textarea id="notes" name="notes" maxlength="2000" autocomplete="off"></textarea>
-
-    <button id="submit" type="submit">Save event</button>
-    <div class="count" id="count"></div>
-  </form>
-</main>
+  <!-- Add a new student / behavior / person -->
+  <dialog id="addDialog" aria-labelledby="addTitle">
+    <h3 id="addTitle">Add</h3>
+    <input id="addInput" maxlength="100" autocomplete="off" spellcheck="false" aria-labelledby="addTitle">
+    <div class="dialog-error" id="addError" hidden></div>
+    <div class="dialog-actions">
+      <button class="btn" id="addCancel" type="button">Cancel</button>
+      <button class="btn primary" id="addOk" type="button">Add</button>
+    </div>
+  </dialog>
 
 <script>
-  // No student information is stored in the browser: no localStorage, no cookies.
-  // Entries exist only in the form until saved, then the form is cleared.
+  // Privacy: nothing here is saved in the browser (no localStorage, cookies or autofill).
+  // Choices live in memory only until the event is saved, then everything is cleared.
+  var $ = function (id) { return document.getElementById(id); };
   var config = null;
-  var savedCount = 0;
-  var form = document.getElementById('form');
-  var msg = document.getElementById('message');
-  var submitBtn = document.getElementById('submit');
+  var narrow = window.matchMedia('(max-width: 767px)');
 
-  function show(kind, text) {
-    msg.className = 'msg ' + kind;
-    msg.textContent = text;
-  }
-  function clearMsg() { msg.className = 'msg'; msg.textContent = ''; }
-
-  function fillSelect(el, items) {
-    el.innerHTML = '';
-    el.appendChild(new Option('Choose…', ''));
-    items.forEach(function (item) { el.appendChild(new Option(item, item)); });
+  var state;
+  var extras = { students: [], behaviors: [], effectees: [] }; // added on the spot, this page only
+  function freshState() {
+    return {
+      student: '', behaviors: [], effectees: [], notes: '',
+      when: null,              // null = "now"; otherwise { date: 'YYYY-MM-DD', time: 'HH:MM' }
+      location: '', locationTouched: false, showAll: false,
+      classroom: state ? state.classroom : ''
+    };
   }
 
+  /* ---------- helpers ---------- */
+  function same(a, b) { return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); }
+  function has(list, v) { return list.some(function (x) { return same(x, v); }); }
+  function addUnique(list, v) { if (v && !has(list, v)) list.push(v); return list; }
+  function toggle(list, v) {
+    var i = list.findIndex(function (x) { return same(x, v); });
+    if (i >= 0) list.splice(i, 1); else list.push(v);
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function dateStr(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function timeStr(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function clockText(min) {
+    var h = Math.floor(min / 60), m = min % 60, ap = h >= 12 ? 'PM' : 'AM';
+    return ((h % 12) || 12) + ':' + pad(m) + ' ' + ap;
+  }
+  function eventDate() {
+    if (!state.when) return new Date();
+    var p = state.when.date.split('-'), t = state.when.time.split(':');
+    return new Date(+p[0], +p[1] - 1, +p[2], +t[0], +t[1]);
+  }
+  function inRoom(room) { return !state.classroom || !room || same(room, state.classroom); }
   function errorText(err) {
     var t = (err && err.message) ? err.message : String(err || 'Something went wrong.');
     return t.replace(/^Exception:\s*/, '');
   }
 
-  function init(cfg) {
-    config = cfg;
-    document.getElementById('loading').hidden = true;
-    var parts = [];
-    if (cfg.school) parts.push(cfg.school);
-    if (cfg.classroom) parts.push(cfg.classroom);
-    parts.push(cfg.email);
-    document.getElementById('subtitle').textContent = parts.join(' · ');
+  var toastTimer;
+  function toast(kind, text, ms) {
+    var el = $('toast');
+    el.className = 'toast ' + kind;
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, ms || 3000);
+  }
 
-    document.getElementById('classroomField').hidden = !!cfg.classroom;
-    document.getElementById('classroom').required = !cfg.classroom;
-
-    fillSelect(document.getElementById('behavior'), cfg.behaviors);
-    fillSelect(document.getElementById('location'), cfg.locations);
-    var list = document.getElementById('students');
-    cfg.students.forEach(function (name) {
-      var o = document.createElement('option');
-      o.value = name;
-      list.appendChild(o);
+  /* ---------- schedule ---------- */
+  function activeBlocks() {
+    var d = eventDate(), day = d.getDay(), min = d.getHours() * 60 + d.getMinutes();
+    return config.schedule.filter(function (b) {
+      return inRoom(b.classroom) && b.days.indexOf(day) >= 0 && min >= b.start && min < b.end;
     });
-
-    resetForm();
-    form.hidden = false;
+  }
+  function allStudents() {
+    var list = [];
+    config.roster.forEach(function (s) { if (inRoom(s.classroom)) addUnique(list, s.name); });
+    config.schedule.forEach(function (b) {
+      if (inRoom(b.classroom)) b.students.forEach(function (n) { addUnique(list, n); });
+    });
+    return list;
   }
 
-  function resetForm() {
-    var keepRoom = document.getElementById('classroom').value;
-    form.reset();
-    document.getElementById('classroom').value = keepRoom;
-    var dateEl = document.getElementById('date');
-    dateEl.value = config.today;
-    dateEl.max = config.today;
+  /* ---------- rendering ---------- */
+  function chip(label, pressed, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = label;
+    b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    b.addEventListener('click', onClick);
+    return b;
   }
+  function addChip(label, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip add';
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function sorted(list) { return list.slice().sort(function (a, b) { return a.localeCompare(b); }); }
 
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    clearMsg();
-    var data = {
-      classroom: document.getElementById('classroom').value,
-      date: document.getElementById('date').value,
-      student: document.getElementById('student').value,
-      effectee: document.getElementById('effectee').value,
-      behavior: document.getElementById('behavior').value,
-      location: document.getElementById('location').value,
-      notes: document.getElementById('notes').value
-    };
-    if (!form.checkValidity()) {
-      show('err', 'Please fill in the date, student name, behavior and location.');
-      return;
+  function render() {
+    var blocks = activeBlocks();
+    var scheduled = [];
+    blocks.forEach(function (b) { b.students.forEach(function (n) { addUnique(scheduled, n); }); });
+    var everyone = allStudents();
+    extras.students.forEach(function (n) { addUnique(everyone, n); });
+
+    // Location: follow the schedule unless the user picked one.
+    if (!state.locationTouched) {
+      var fromSchedule = '';
+      blocks.some(function (b) { return (fromSchedule = b.location); });
+      state.location = fromSchedule || '';
     }
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Saving…';
+    renderLocation();
+
+    // Time button
+    var label = 'Now';
+    if (state.when) {
+      label = eventDate().toLocaleString([], {
+        weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+      });
+    }
+    $('timeLabel').textContent = label;
+    $('timeBtn').classList.toggle('custom', !!state.when);
+
+    // Students
+    var useScheduled = scheduled.length && !state.showAll;
+    var students = sorted(useScheduled ? scheduled : everyone);
+    if (state.student) addUnique(students, state.student);
+    var hint;
+    if (useScheduled) {
+      var b0 = blocks[0];
+      hint = (state.when ? 'Scheduled at that time' : 'Scheduled now') +
+        ' · ' + clockText(b0.start) + '–' + clockText(b0.end);
+    } else if (scheduled.length) {
+      hint = 'All students';
+    } else if (config.schedule.length) {
+      hint = 'Nothing scheduled ' + (state.when ? 'at that time' : 'right now') + ' · showing all students';
+    } else {
+      hint = everyone.length ? 'All students' : '';
+    }
+    $('studentHint').textContent = hint;
+    $('showAllBtn').hidden = !scheduled.length;
+    $('showAllBtn').textContent = state.showAll ? 'Show only scheduled students' : 'Show all students';
+
+    var sc = $('studentChips');
+    sc.innerHTML = '';
+    students.forEach(function (name) {
+      sc.appendChild(chip(name, same(name, state.student), function () {
+        state.student = same(name, state.student) ? '' : name;
+        state.effectees = state.effectees.filter(function (e) { return !same(e, state.student); });
+        render();
+        if (state.student && narrow.matches) $('stepBehavior').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }));
+    });
+    sc.appendChild(addChip('+ Other student', function () {
+      openAdd('Add a student', 'Student name', function (name) {
+        addUnique(extras.students, name);
+        state.student = name;
+        render();
+      });
+    }));
+
+    // Behaviors
+    var behaviors = config.behaviors.slice();
+    extras.behaviors.forEach(function (b) { addUnique(behaviors, b); });
+    var bc = $('behaviorChips');
+    bc.innerHTML = '';
+    behaviors.forEach(function (name) {
+      bc.appendChild(chip(name, has(state.behaviors, name), function () {
+        toggle(state.behaviors, name);
+        render();
+      }));
+    });
+    bc.appendChild(addChip('+ New behavior', function () {
+      openAdd('Add a new behavior', 'e.g. Throwing objects', function (name) {
+        addUnique(extras.behaviors, name);
+        addUnique(state.behaviors, name);
+        render();
+      });
+    }));
+
+    // Effectees: same student list (minus the selected student), plus anyone added
+    var people = students.filter(function (n) { return !same(n, state.student); });
+    extras.effectees.forEach(function (n) { addUnique(people, n); });
+    state.effectees.forEach(function (n) { addUnique(people, n); });
+    var ec = $('effecteeChips');
+    ec.innerHTML = '';
+    people.forEach(function (name) {
+      ec.appendChild(chip(name, has(state.effectees, name), function () {
+        toggle(state.effectees, name);
+        render();
+      }));
+    });
+    ec.appendChild(addChip('+ Add person', function () {
+      openAdd('Add an effectee', 'Name (student, staff member, etc.)', function (name) {
+        addUnique(extras.effectees, name);
+        addUnique(state.effectees, name);
+        render();
+      });
+    }));
+
+    // Step markers, notes and submit
+    $('stepStudent').classList.toggle('done', !!state.student);
+    $('stepBehavior').classList.toggle('done', state.behaviors.length > 0);
+    $('stepEffectee').classList.toggle('done', state.effectees.length > 0);
+    $('notesBtn').textContent = state.notes ? 'Notes ✓' : 'Notes';
+    $('notesBtn').classList.toggle('has-notes', !!state.notes);
+
+    var missing = !state.classroom ? 'Choose a classroom'
+      : !state.student ? 'Choose a student'
+      : !state.behaviors.length ? 'Choose behavior(s)'
+      : !state.location ? 'Choose a location'
+      : '';
+    $('submitBtn').disabled = !!missing || saving;
+    $('submitBtn').textContent = saving ? 'Saving…' : (missing || 'Save event');
+  }
+
+  function renderLocation() {
+    var sel = $('location');
+    var options = config.locations.slice();
+    if (state.location) addUnique(options, state.location);
+    sel.innerHTML = '';
+    sel.appendChild(new Option('Location…', ''));
+    options.forEach(function (loc) { sel.appendChild(new Option(loc, loc)); });
+    sel.value = options.find(function (o) { return same(o, state.location); }) || '';
+  }
+
+  /* ---------- dialogs ---------- */
+  var addCallback = null;
+  function openAdd(title, placeholder, cb) {
+    addCallback = cb;
+    $('addTitle').textContent = title;
+    $('addInput').placeholder = placeholder;
+    $('addInput').value = '';
+    $('addError').hidden = true;
+    $('addDialog').showModal();
+    $('addInput').focus();
+  }
+  function confirmAdd() {
+    var v = $('addInput').value.replace(/\s+/g, ' ').trim();
+    if (!v) { $('addError').textContent = 'Please type a name.'; $('addError').hidden = false; return; }
+    $('addDialog').close();
+    if (addCallback) addCallback(v);
+  }
+  $('addOk').addEventListener('click', confirmAdd);
+  $('addCancel').addEventListener('click', function () { $('addDialog').close(); });
+  $('addInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); confirmAdd(); }
+  });
+
+  $('timeBtn').addEventListener('click', function () {
+    var d = eventDate(), today = new Date();
+    $('dateInput').value = dateStr(d);
+    $('dateInput').max = dateStr(today);
+    $('timeInput').value = timeStr(d);
+    $('timeError').hidden = true;
+    $('timeDialog').showModal();
+  });
+  $('timeNow').addEventListener('click', function () {
+    state.when = null;
+    $('timeDialog').close();
+    render();
+  });
+  $('timeCancel').addEventListener('click', function () { $('timeDialog').close(); });
+  $('timeDone').addEventListener('click', function () {
+    var date = $('dateInput').value, time = $('timeInput').value;
+    var err = '';
+    if (!date || !time) err = 'Please choose both a date and a time.';
+    else {
+      var p = date.split('-'), t = time.split(':');
+      var d = new Date(+p[0], +p[1] - 1, +p[2], +t[0], +t[1]);
+      if (d.getTime() > Date.now() + 15 * 60 * 1000) err = 'The time cannot be in the future.';
+    }
+    if (err) { $('timeError').textContent = err; $('timeError').hidden = false; return; }
+    state.when = { date: date, time: time.slice(0, 5) };
+    $('timeDialog').close();
+    render();
+  });
+
+  $('notesBtn').addEventListener('click', function () {
+    $('notesInput').value = state.notes;
+    updateCount();
+    $('notesDialog').showModal();
+    $('notesInput').focus();
+  });
+  function updateCount() { $('notesCount').textContent = $('notesInput').value.length + ' / 2000'; }
+  $('notesInput').addEventListener('input', updateCount);
+  $('notesClear').addEventListener('click', function () { $('notesInput').value = ''; updateCount(); });
+  $('notesDone').addEventListener('click', function () { $('notesDialog').close(); });
+  // Notes are kept however the dialog closes (Done, Escape, etc.).
+  $('notesDialog').addEventListener('close', function () {
+    state.notes = $('notesInput').value.trim();
+    render();
+  });
+
+  /* ---------- top-bar selects ---------- */
+  $('location').addEventListener('change', function () {
+    state.location = this.value;
+    state.locationTouched = true;
+    render();
+  });
+  $('classroom').addEventListener('change', function () {
+    state.classroom = this.value;
+    state.student = '';
+    state.effectees = [];
+    state.locationTouched = false;
+    render();
+  });
+  $('showAllBtn').addEventListener('click', function () {
+    state.showAll = !state.showAll;
+    render();
+  });
+
+  /* ---------- submit ---------- */
+  var saving = false;
+  $('submitBtn').addEventListener('click', function () {
+    if (saving) return;
+    saving = true;
+    render();
+    var payload = {
+      classroom: state.classroom,
+      when: state.when ? state.when.date + 'T' + state.when.time : '',
+      student: state.student,
+      behaviors: state.behaviors.slice(),
+      effectees: state.effectees.slice(),
+      location: state.location,
+      notes: state.notes
+    };
     google.script.run
       .withSuccessHandler(function () {
-        savedCount++;
-        resetForm();
-        show('ok', 'Saved.');
-        document.getElementById('count').textContent =
-          savedCount + ' event' + (savedCount === 1 ? '' : 's') + ' saved since this page was opened';
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Save event';
+        saving = false;
+        extras.behaviors.forEach(function (b) { addUnique(config.behaviors, b); });
+        extras.behaviors = [];
+        state = freshState();
+        render();
+        toast('ok', 'Saved ✓');
         window.scrollTo(0, 0);
       })
       .withFailureHandler(function (err) {
-        // Keep what was typed so the user can try again.
-        show('err', 'Not saved: ' + errorText(err));
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Save event';
-        window.scrollTo(0, 0);
+        saving = false; // keep every choice so the user can try again
+        render();
+        toast('err', 'Not saved: ' + errorText(err), 8000);
       })
-      .submitEvent(data);
+      .submitEvent(payload);
   });
+
+  /* ---------- start ---------- */
+  function init(cfg) {
+    config = cfg;
+    state = freshState();
+    state.classroom = cfg.classroom || '';
+
+    var sub = [];
+    if (cfg.classroom) sub.push(cfg.classroom);
+    if (cfg.school) sub.push(cfg.school);
+    $('subtitle').textContent = sub.join(' · ') || cfg.email;
+
+    if (!cfg.classroom) {
+      var sel = $('classroom');
+      sel.appendChild(new Option('Classroom…', ''));
+      cfg.classrooms.forEach(function (c) { sel.appendChild(new Option(c, c)); });
+      sel.hidden = false;
+    }
+
+    $('loading').hidden = true;
+    $('controls').hidden = false;
+    $('flow').hidden = false;
+    $('actions').hidden = false;
+    render();
+
+    // When using "Now", keep the scheduled students up to date as class periods change.
+    setInterval(function () { if (!state.when && !saving) render(); }, 60 * 1000);
+  }
 
   google.script.run
     .withSuccessHandler(init)
     .withFailureHandler(function (err) {
-      document.getElementById('loading').hidden = true;
-      show('err', errorText(err));
+      $('loading').textContent = errorText(err);
     })
     .getConfig();
 </script>

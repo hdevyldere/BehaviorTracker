@@ -1,14 +1,30 @@
 # BehaviorTracker
 
-A simple, mobile-friendly form for recording classroom behavior events. Each entry goes straight into your school's own Google Sheet.
+A tap-to-record tool for classroom behavior events. Each entry goes straight into your school's own Google Sheet.
 
 - Works on phones, iPads and laptops. There's nothing to install: it's just a web page.
+- No typing needed for most events. Tap the student, tap one or more behaviors, tap who was affected, then **Save event**.
+- The student list fills in automatically from the class schedule for the current day and time.
 - Only staff signed in with a school Google account **and** listed on the Sheet's `Users` tab can use it.
 - Staff can only *add* events. The form never shows past records, and staff don't need access to the Sheet.
 - Records stay in your school's Google Workspace. Nothing is stored on the classroom device or sent anywhere else.
 - Old records can be deleted automatically after a number of days you choose.
 
 Read **[docs/FERPA.md](docs/FERPA.md)** before you put real student data in it.
+
+## Using it
+
+On an iPad or laptop the three steps run left to right. On a phone they stack top to bottom.
+
+1. **Student.** Shows the students scheduled for this classroom right now. Tap **Show all students** for the full roster, or **+ Other student** to type a name.
+2. **Behavior(s).** Tap every behavior that applies. **+ New behavior** adds one on the spot. It's also added to the `Lists` tab, so it appears as a button from then on.
+3. **Effectee(s)** *(optional).** Tap anyone who was affected, or **+ Add person** for someone not listed, such as a staff member.
+
+The top bar has:
+- **🕒 Now.** The event time defaults to the moment you save. Tap it to choose a different date and time, and the student list and location switch to whatever was scheduled then.
+- **📍 Location.** Filled in from the schedule when it lists one. Tap to change it.
+
+The bottom bar has **Notes**, which opens a box for typing details, and **Save event**. The save button tells you what's still missing until the event is ready to save. After saving, everything clears and the time goes back to "Now."
 
 ## What gets recorded
 
@@ -20,11 +36,11 @@ The `Events` tab has these columns:
 | Entered At | automatic (date and time saved) |
 | Entered By | automatic (the signed-in staff email) |
 | Classroom | automatic, from the `Users` tab |
-| Event Date | staff (defaults to today) |
-| Student Name | staff (required, suggestions come from the `Roster` tab) |
-| Effectee Name | staff (optional) |
-| Behavior | staff, picked from the `Lists` tab |
-| Location | staff, picked from the `Lists` tab |
+| Event Time | "now" when saved, or the date and time chosen with the 🕒 button |
+| Student Name | staff (required) |
+| Behaviors | staff (one or more, separated by `; `) |
+| Effectees | staff (optional, separated by `; `) |
+| Location | from the schedule, or picked by staff |
 | Notes | staff (optional, up to 2,000 characters) |
 
 ## Tabs in each school's Sheet
@@ -33,10 +49,26 @@ The `Events` tab has these columns:
 |---|---|
 | `Events` | All submitted records |
 | `Users` | Who may use the form. Column A is the email; column B is the classroom. Leave the classroom blank for staff who work in several rooms; they'll type it in. |
-| `Roster` | Optional. Classroom and student name, used for name suggestions. |
-| `Lists` | Behavior choices (column A) and location choices (column B) |
+| `Roster` | Every student in each classroom: column A is the classroom, column B is the name. Used for **Show all students** and when nothing is scheduled. |
+| `Schedule` | Optional. Which students are in a classroom at which times. See below. |
+| `Lists` | Behavior buttons (column A) and location choices (column B). Behaviors added from the app show up here automatically. |
 | `Settings` | School name, and how many days to keep records |
 | `Deletion Log` | When automatic deletion ran and how many records it removed. No student data. |
+
+### The Schedule tab
+
+Each row is one block of time. Put all the students for that block in one cell, separated by commas.
+
+| Classroom | Days | Start | End | Location | Students |
+|---|---|---|---|---|---|
+| Room 5 | Mon-Fri | 8:00 AM | 10:30 AM | Classroom | Avery T., Blake R., Casey M. |
+| Room 5 | MWF | 10:30 AM | 11:15 AM | Gym | Avery T., Dana L. |
+| Room 5 | Tu/Th | 10:30 AM | 11:15 AM | Library | Blake R., Casey M. |
+
+- **Days:** `Mon-Fri`, `Weekdays`, `MWF`, `Tu/Th`, `Mon, Wed`, `Daily`, or blank for every day.
+- **Start / End:** `8:00 AM`, `1:15 PM` or `13:15`. A block runs from Start up to, but not including, End.
+- **Location** is optional. If filled in, it becomes the default location during that block.
+- If no block matches the current time, the app shows every student in the classroom from the `Roster` and `Schedule` tabs.
 
 ## Setup (once per school, about 15 minutes)
 
@@ -49,7 +81,7 @@ Use a **school** Google account. Ideally it's an administrator or a shared role 
    - Click **Project Settings** (gear icon) and tick **Show "appsscript.json" manifest file in editor**. Go back to the editor and replace that file's contents with [`src/appsscript.json`](src/appsscript.json). If your school isn't in US Eastern time, change `"timeZone"` (e.g. `America/Chicago`, `America/Denver`, `America/Los_Angeles`).
    - Click **Save**.
 3. **Create the tabs.** Reload the Sheet. A **Behavior Tracker** menu appears. Choose **Behavior Tracker → Set up tabs** and approve the permissions prompt. The script asks only for access to *this* spreadsheet, not your whole Drive.
-4. **Fill in the tabs:** `Users` (staff emails and classrooms), `Lists`, `Settings`, and optionally `Roster`.
+4. **Fill in the tabs:** `Users` (staff emails and classrooms), `Roster`, `Lists`, `Settings`, and optionally `Schedule`.
 5. **Publish the form.** In Apps Script, choose **Deploy → New deployment**. Pick type **Web app**, then set:
    - **Execute as:** *Me*
    - **Who has access:** *Anyone within [your school domain]*
@@ -78,7 +110,7 @@ Repeat the setup for each school so each one has its own Sheet and its own web a
 
 ## Updating the code later
 
-Paste in the new code, then go to **Deploy → Manage deployments → ✏️ Edit**, set **Version: New version**, and click **Deploy**. The web address stays the same.
+Paste in the new code, then run **Behavior Tracker → Set up tabs** in the Sheet; it adds any new tabs and is safe to run again. If the `Events` tab already holds records in an older column layout, setup renames it to `Events (old format)` and starts a fresh one. Nothing is deleted. Then go to **Deploy → Manage deployments → ✏️ Edit**, set **Version: New version**, and click **Deploy**. The web address stays the same.
 
 ## Troubleshooting
 
@@ -86,8 +118,9 @@ Paste in the new code, then go to **Deploy → Manage deployments → ✏️ Edi
 |---|---|
 | "Not authorized" | Make sure the signed-in email is on the `Users` tab, spelled exactly right. |
 | "You need access" or a Google sign-in page | The device isn't signed in with a school account, or the deployment's access isn't set to your domain. |
-| "That behavior is not on the list" | The `Lists` tab was changed while the page was open. Reload the page. |
-| Classroom box appears | That user's classroom is blank on the `Users` tab. |
+| A classroom picker appears in the top bar | That user's classroom is blank on the `Users` tab. |
+| Students missing from the list | Check the `Schedule` times and days, or tap **Show all students**. Changes to the Sheet appear after reloading the page. |
+| A Schedule row is ignored | Check that its Days and times use one of the formats above and that End is after Start. |
 
 ## Development
 
