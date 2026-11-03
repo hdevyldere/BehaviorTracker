@@ -116,6 +116,7 @@ Paste in the new code, then run **Behavior Tracker → Set up tabs** in the Shee
 
 | Problem | Fix |
 |---|---|
+| No **Behavior Tracker** menu after reloading the Sheet | In the Apps Script editor, pick `setup` in the function dropdown next to **Run**, then click **Run**. That creates the tabs without the menu. Common causes of a missing menu: being signed in to more than one Google account in the browser (use a single-account window), a script that wasn't saved or was only partly pasted, or a script created at script.google.com instead of from the Sheet's **Extensions → Apps Script**. |
 | "Not authorized" | Make sure the signed-in email is on the `Users` tab, spelled exactly right. |
 | "You need access" or a Google sign-in page | The device isn't signed in with a school account, or the deployment's access isn't set to your domain. |
 | A classroom picker appears in the top bar | That user's classroom is blank on the `Users` tab. |

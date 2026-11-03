@@ -102,7 +102,7 @@ function setup() {
   events.getRange('E:E').setNumberFormat('yyyy-mm-dd h:mm am/pm');
   events.getRange('J:J').setWrap(true);
 
-  SpreadsheetApp.getUi().alert(
+  notify_(
     'Setup complete.\n\n' + (notes.length ? notes.join('\n') + '\n\n' : '') +
     '1. Add staff emails (and their classroom) on the Users tab.\n' +
     '2. Add students on the Roster tab (classroom + name).\n' +
@@ -112,6 +112,19 @@ function setup() {
     '5. Set the school name and how long to keep records on the Settings tab.\n' +
     '6. Use Behavior Tracker > Turn on automatic deletion.'
   );
+}
+
+/**
+ * Shows a message in the Sheet. When a function is run from the Apps Script editor
+ * instead of the Sheet's menu, there is no Sheet window, so the message goes to the
+ * editor's Execution log instead.
+ */
+function notify_(message) {
+  try {
+    SpreadsheetApp.getUi().alert(message);
+  } catch (e) {
+    console.log(message);
+  }
 }
 
 function ensureSheet_(ss, name, initialRows) {
@@ -415,7 +428,7 @@ function enableAutoDelete() {
   disableAutoDelete_(); // avoid duplicate triggers
   ScriptApp.newTrigger('purgeOldRecords').timeBased().everyDays(1).atHour(2).create();
   var days = getRetentionDays_();
-  SpreadsheetApp.getUi().alert(
+  notify_(
     'Automatic deletion is on. Every night, records entered more than ' + days +
     ' days ago will be permanently deleted. Change the number of days on the Settings tab.'
   );
@@ -423,7 +436,7 @@ function enableAutoDelete() {
 
 function disableAutoDelete() {
   disableAutoDelete_();
-  SpreadsheetApp.getUi().alert('Automatic deletion is off. Records will be kept until deleted by hand.');
+  notify_('Automatic deletion is off. Records will be kept until deleted by hand.');
 }
 
 function disableAutoDelete_() {
