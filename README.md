@@ -10,6 +10,16 @@ A tap-to-record tool for classroom behavior events. Staff see it as **Apricot**;
 
 Read **[docs/FERPA.md](docs/FERPA.md)** before you put real student data in it.
 
+## Guides
+
+| Guide | For |
+|---|---|
+| [Rollout plan](docs/ROLLOUT.md) | Project lead: sign-off, pilot, rollout and upkeep |
+| [Pilot checklist and feedback form](docs/PILOT-CHECKLIST.md) | Administrator running the pilot |
+| [Teacher guide: setting up your classroom Sheet](docs/TEACHER-GUIDE.md) | Classroom teachers |
+| [Staff guide: logging an event](docs/STAFF-GUIDE.md) | Classroom staff (one page, printable) |
+| [FERPA and privacy notes](docs/FERPA.md) | IT / data-privacy review |
+
 ## How the pieces fit
 
 ```
